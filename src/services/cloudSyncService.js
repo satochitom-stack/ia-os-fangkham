@@ -91,6 +91,10 @@ class CloudSyncService {
             // Avoid reacting to own push
             if (this.isPushing) return;
 
+            if (payload.new && payload.new.department === 'keepalive_heartbeat') {
+              return;
+            }
+
             console.log('⚡ [Cloud Realtime] Received risk_management_data event:', payload.eventType, payload.new);
             this.lastSyncTime = new Date().toLocaleTimeString('th-TH');
             this.notifyStatus();
@@ -212,6 +216,7 @@ class CloudSyncService {
           row.department === 'ส่วนกลาง' ||
           row.department === 'public_overview' ||
           row.department === 'app_full_state' ||
+          row.department === 'keepalive_heartbeat' ||
           row.fiscal_year === 'global'
         ) return;
 

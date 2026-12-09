@@ -2,20 +2,35 @@ name: Supabase Keep-Alive Ping
 
 on:
   schedule:
-    # Ping every 3 days at 02:00 UTC (09:00 Thailand time) to prevent 7-day Free Tier auto-pause
-    - cron: '0 2 */3 * *'
+    # Ping every 2 days at 02:00 UTC (09:00 Thailand time) to prevent 7-day Free Tier auto-pause
+    - cron: '0 2 */2 * *'
   workflow_dispatch:
 
 jobs:
   ping-supabase:
     runs-on: ubuntu-latest
     steps:
-      - name: Ping Supabase REST API
+      - name: Call Vercel Keep-Alive Endpoint (Read + Write DB)
+        id: vercel_keepalive
+        continue-on-error: true
+        run: |
+          echo "Calling Vercel keepalive endpoint..."
+          curl -fsS "https://ia-os-fangkham.vercel.app/api/keepalive?source=github-actions"
+
+      - name: Fallback Direct Supabase REST Read + Write
+        if: steps.vercel_keepalive.outcome != 'success'
         run: |
           SUPABASE_URL="${{ secrets.VITE_SUPABASE_URL || 'https://kdpxnmtblaminyffdwfe.supabase.co' }}"
           SUPABASE_KEY="${{ secrets.VITE_SUPABASE_ANON_KEY || 'sb_publishable_nsrWU0VBRgI5tlHYYvzy8g_658gwW70' }}"
-          echo "Pinging $SUPABASE_URL ..."
+          NOW_ISO=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+          echo "1. Direct PostgREST READ on $SUPABASE_URL ..."
           curl -fsS "${SUPABASE_URL}/rest/v1/risk_management_data?select=fiscal_year&limit=1" \
+            -H "apikey: ${SUPABASE_KEY}"
+
+          echo "2. Direct PostgREST WRITE heartbeat on $SUPABASE_URL ..."
+          curl -fsS -X POST "${SUPABASE_URL}/rest/v1/risk_management_data?on_conflict=fiscal_year,department" \
             -H "apikey: ${SUPABASE_KEY}" \
-            -H "Authorization: Bearer ${SUPABASE_KEY}" \
-            || echo "Ping completed with warning (check if project is paused)"
+            -H "Content-Type: application/json" \
+            -H "Prefer: resolution=merge-duplicates,return=minimal" \
+            -d "{\"fiscal_year\":\"global\",\"department\":\"keepalive_heartbeat\",\"data\":{\"ping\":\"ok\",\"source\":\"github-actions-fallback\",\"timestamp\":\"${NOW_ISO}\"},\"updated_at\":\"${NOW_ISO}\"}"
