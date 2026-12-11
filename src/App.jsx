@@ -33,6 +33,7 @@ const ElaasRedFlagScannerView = lazy(() => import('./components/ElaasRedFlagScan
 const PbcChecklistView = lazy(() => import('./components/PbcChecklistView'));
 const AutoSarabanView = lazy(() => import('./components/AutoSarabanView'));
 const MultiYearTrendView = lazy(() => import('./components/MultiYearTrendView'));
+const LegalCopilotView = lazy(() => import('./components/LegalCopilotView'));
 import { INITIAL_ENGAGEMENT_PLANS } from './data/engagementPlanTemplates';
 import { getSession, loginAsGuest, logout as authLogout, switchSessionTo, autoRepairDataLinkages, getUsers, saveUsers, getDepartments, saveDepartments, getPendingUsers, pullPendingUsersFromCloud } from './utils/auth';
 import { cloudSyncService, mergeRiskManagement } from './services/cloudSyncService';
@@ -1318,8 +1319,8 @@ export default function App() {
     }
 
     const allowed = Array.isArray(session.permissions) && session.permissions.length > 0
-      ? [...session.permissions, 'public-overview', 'pbc-checklist']
-      : ['public-overview', 'risk-management', 'pbc-checklist', 'knowledge', 'forms'];
+      ? [...session.permissions, 'public-overview', 'pbc-checklist', 'legal-copilot']
+      : ['public-overview', 'risk-management', 'pbc-checklist', 'legal-copilot', 'knowledge', 'forms'];
 
     if (!allowed.includes(currentTab)) {
       setCurrentTab('public-overview');
@@ -1575,6 +1576,19 @@ export default function App() {
                 selectedYear={selectedYear}
                 capaFindings={capaFindings}
                 setCapaFindings={setCapaFindings}
+              />
+            )}
+
+            {currentTab === 'legal-copilot' && (
+              <LegalCopilotView
+                key={`legal-copilot-${selectedYear}`}
+                selectedYear={selectedYear}
+                orgProfile={orgProfile}
+                knowledgeBase={knowledgeBase}
+                capaFindings={capaFindings}
+                setCapaFindings={setCapaFindings}
+                setCurrentTab={setCurrentTab}
+                session={session}
               />
             )}
 

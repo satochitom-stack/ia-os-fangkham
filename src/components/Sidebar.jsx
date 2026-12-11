@@ -31,7 +31,8 @@ import {
   TrendingUp,
   SearchCheck,
   FileSignature,
-  ClipboardList
+  ClipboardList,
+  Scale
 } from 'lucide-react';
 
 export default function Sidebar({
@@ -79,6 +80,7 @@ export default function Sidebar({
         { id: 'pbc-checklist', label: 'ใบขอเอกสารก่อนตรวจ (PBC)', icon: ClipboardList },
         { id: 'execution', label: 'กระดาษทำการตรวจสอบ', icon: ClipboardCheck },
         { id: 'elaas-scanner', label: 'สแกนจุดเสี่ยง e-LAAS (Red Flag)', icon: SearchCheck },
+        { id: 'legal-copilot', label: 'ผู้ช่วยกฎหมาย & พัสดุ AI', icon: Scale },
         {
           id: 'audit-toolkits',
           label: 'เครื่องมือช่วยตรวจเชิงเทคนิค',
@@ -168,9 +170,9 @@ export default function Sidebar({
   ];
 
   const canAccessItem = (item) => {
-    // 0. โซนผ่อนคลาย & ใบขอเอกสาร PBC (กองรับตรวจดูของกองตนเองได้)
+    // 0. โซนผ่อนคลาย, ใบขอเอกสาร PBC และผู้ช่วยกฎหมาย & พัสดุ AI
     if (item.id === 'happy-hog' || item.id === 'card-sort' || item.id === 'cozy-office-3d') return true;
-    if (item.id === 'pbc-checklist' && session?.role && session.role !== 'guest') return true;
+    if ((item.id === 'pbc-checklist' || item.id === 'legal-copilot') && session?.role && session.role !== 'guest') return true;
 
     // 1. ผู้ดูแลระบบ (ADMIN): เข้าถึงได้ทุกเมนู
     if (isAdmin) return true;

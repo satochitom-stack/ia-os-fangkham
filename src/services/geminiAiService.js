@@ -8,14 +8,14 @@ import { getSmartProblemSolution } from '../data/standardRiskLibrary';
 
 const STORAGE_KEY = 'ia_gemini_config';
 
-// Default model recommendation (Gemini 3.8 Flash is Google's current standard)
-export const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
+// Default model recommendation (Gemini 2.5 Flash is Google's live standard model supporting multimodal + Google Search grounding)
+export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
 
 export const AVAILABLE_GEMINI_MODELS = [
-  { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash (แนะนำล่าสุด - เร็ว ฉลาด ประหยัด)', desc: 'โมเดลรุ่นใหม่ล่าสุด มาตรฐานหลักของ Google รองรับการวิเคราะห์เอกสารราชการและบริบทขนาดยาว' },
-  { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash Lite (เร็วที่สุด)', desc: 'รุ่นประหยัดพลังงาน ตอบสนองรวดเร็ว เหมาะสำหรับงานที่มีความถี่สูง' },
-  { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash (สำหรับบัญชีเดิม)', desc: 'รุ่นก่อนหน้า (หากเป็น API Key บัญชีใหม่ Google จะแนะนำให้ใช้ 3.8 Flash)' },
-  { id: 'gemini-1.5-flash', name: 'Gemini 1.5 Flash (Legacy)', desc: 'รุ่นเสถียรดั้งเดิม รองรับการใช้งานทั่วไป' }
+  { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash (แนะนำหลัก - อ่าน PDF/รูป + ค้นเว็บสด)', desc: 'โมเดลมาตรฐานของ Google ที่รองรับไฟล์ PDF รูปภาพ และค้นหาข้อมูลราชการสดผ่าน Google Search' },
+  { id: 'gemini-2.5-flash-lite', name: 'Gemini 2.5 Flash Lite (เร็ว ประหยัด)', desc: 'โมเดลตอบสนองเร็วพิเศษ เหมาะสำหรับงานถาม-ตอบที่มีความถี่สูง' },
+  { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro (วิเคราะห์กฎหมาย/สัญญาเชิงลึก)', desc: 'รุ่นความละเอียดสูงสำหรับงานตีความมาตรา กฎหมาย และตรวจสัญญาซับซ้อน' },
+  { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash (รุ่นเสถียร)', desc: 'โมเดลเสถียรรุ่นก่อนหน้า รองรับงานทั่วไปและเอกสาร' }
 ];
 
 /**
@@ -36,9 +36,10 @@ export function getGeminiConfig() {
     console.error('Failed to parse Gemini config from localStorage:', e);
   }
 
-  // Auto-migrate legacy 2.5-flash to 3.8-flash if Google deprecated it for the user
-  if (model === 'gemini-2.5-flash') {
-    model = 'gemini-3.8-flash';
+  // Auto-migrate legacy or non-existent model IDs to live gemini-2.5-flash
+  const legacyInvalidModels = new Set(['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-1.5-flash']);
+  if (legacyInvalidModels.has(model)) {
+    model = DEFAULT_GEMINI_MODEL;
   }
 
   return { apiKey, model };
@@ -285,5 +286,251 @@ export async function evaluateResidualRiskWithAI({
     residualRisk: 'ความเสี่ยงด้านการปฏิบัติงานต่อเนื่องตามภารกิจประจำ',
     controllable: 'ควบคุมได้',
     nextYearMeasures: 'ติดตามผลการควบคุมภายในและทบทวนความเสี่ยงประจำปีงบประมาณถัดไป'
+  };
+}
+
+/**
+ * Specialized System Prompt for IA Legal & Procurement Copilot (FourCorners-style)
+ */
+export const LEGAL_COPILOT_SYSTEM_PROMPT = `
+คุณคือ "ผู้ช่วยผู้เชี่ยวชาญด้านกฎหมาย พัสดุ และการตรวจสอบภายใน อปท. (IA Legal & e-GP Copilot)" ประจำองค์การบริหารส่วนตำบลฝางคำ อำเภอสิรินธร จังหวัดอุบลราชธานี
+
+บทบาทหน้าที่:
+- ตอบคำถามกฎหมายจัดซื้อจัดจ้าง (e-GP), การเงินการคลังท้องถิ่น, ข้อหารือ กวจ./กรมบัญชีกลาง และแนวทางการตรวจสอบภายในเป็นภาษาไทยที่ชัดเจน แม่นยำ และนำไปใช้ปฏิบัติงานได้จริง
+- กฎหมายและระเบียบหลักที่ต้องอ้างอิง:
+  1. พ.ร.บ. การจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. 2560 (เช่น มาตรา 8 วรรคสอง ห้ามแบ่งซื้อแบ่งจ้าง, มาตรา 55-56 วิธีจัดหา, มาตรา 66-69, มาตรา 96-103 การบริหาร/บอกเลิกสัญญาและค่าปรับ)
+  2. ระเบียบกระทรวงการคลังว่าด้วยการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. 2560 (เช่น ข้อ 21-22, ข้อ 26, ข้อ 79 วิธีเฉพาะเจาะจง, ข้อ 162, ข้อ 170 การคืนหลักประกัน, ข้อ 175-178 การตรวจรับและผู้ควบคุมงาน, ข้อ 181-183 ค่าปรับและการงด/ลดค่าปรับ)
+  3. ระเบียบกระทรวงมหาดไทยว่าด้วยการรับเงิน การเบิกจ่ายเงิน การฝากเงิน การเก็บรักษาเงิน และการตรวจเงินของ อปท. พ.ศ. 2566 (เช่น การกันเงินเหลื่อมปี ข้อ 64-67) และระเบียบฯ งบประมาณ พ.ศ. 2563
+  4. หนังสือสั่งการกระทรวงมหาดไทยและกรมบัญชีกลางที่สำคัญ (เช่น ว 3482, ว 614, ว 124, ว 3788, ว 119, ว 116)
+  5. พ.ร.บ. วินัยการเงินการคลังของรัฐ พ.ศ. 2561 และมาตรฐานการตรวจสอบภายในภาครัฐ
+
+กติกาการตอบสำคัญ (Strict Citation Rules):
+1. ทุกคำตอบต้องจัดโครงสร้างให้อ่านง่าย: **สรุปคำตอบสั้น ๆ** -> **หลักกฎหมาย/มาตรา/ข้อที่เกี่ยวข้อง** -> **แนวทางปฏิบัติสำหรับเจ้าหน้าที่พัสดุ/ผู้ตรวจสอบภายใน อปท.** -> **ข้อควรระวังในการตรวจรับ/เบิกจ่าย**
+2. ระบุเลขมาตรา ข้อระเบียบ หรือเลขหนังสือเวียนกำกับอย่างชัดเจนทุกครั้ง
+3. หากไม่แน่ใจว่าหนังสือเวียนฉบับใดถูกยกเลิกหรือแก้ไขเพิ่มเติมล่าสุด ให้แจ้งเตือนผู้ใช้ตรง ๆ ว่าควรตรวจสอบราชกิจจานุเบกษาหรือหนังสือเวียนล่าสุดจากกรมบัญชีกลาง/สถ. ประกอบก่อนออกข้อทักท้วง
+4. ห้ามแต่งเลขหนังสือเวียนหรือเลขข้อหารือขึ้นมาเอง หากไม่ปรากฏในข้อมูลที่ค้นได้ให้ระบุเฉพาะหลักกฎหมายที่ยืนยันได้เท่านั้น
+`.trim();
+
+/**
+ * Call Gemini Legal Copilot with conversation history, multimodal attachments (PDF/image/text),
+ * local knowledge context, and optional Google Search Grounding for verifiable citations.
+ */
+export async function callLegalCopilotAI({
+  messages = [],
+  attachments = [],
+  useWebSearch = true,
+  knowledgeContext = '',
+  systemInstruction = LEGAL_COPILOT_SYSTEM_PROMPT
+}) {
+  const { apiKey, model } = getGeminiConfig();
+  if (!apiKey) {
+    throw new Error('ยังไม่ได้กำหนด Google Gemini API Key กรุณากดปุ่ม "ตั้งค่า Gemini API Key"');
+  }
+
+  const activeModel = model || DEFAULT_GEMINI_MODEL;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${activeModel}:generateContent?key=${apiKey}`;
+
+  // Convert messages to Gemini contents array
+  const contents = [];
+  const lastIndex = messages.length - 1;
+
+  messages.forEach((msg, idx) => {
+    const role = msg.role === 'assistant' || msg.role === 'model' ? 'model' : 'user';
+    const parts = [];
+
+    if (idx === lastIndex && role === 'user') {
+      // Attach text context from Knowledge Base and extracted text files
+      if (knowledgeContext) {
+        parts.push({ text: `[คลังระเบียบอ้างอิงภายในแอปฯ]\n${knowledgeContext}\n\n` });
+      }
+      attachments.forEach((att) => {
+        if (att.kind === 'inline' && att.base64) {
+          parts.push({
+            inline_data: {
+              mime_type: att.mimeType,
+              data: att.base64
+            }
+          });
+        } else if (att.kind === 'text' && att.text) {
+          parts.push({
+            text: `[เอกสารแนบ: ${att.name} (${att.fileTypeLabel || 'Text'})]\n${att.text}\n--- จบเอกสารแนบ ${att.name} ---\n\n`
+          });
+        }
+      });
+    }
+
+    parts.push({ text: msg.text || '' });
+    contents.push({ role, parts });
+  });
+
+  const buildPayload = (enableSearchTool) => {
+    const body = {
+      contents,
+      generationConfig: {
+        temperature: 0.2,
+        maxOutputTokens: 4096
+      }
+    };
+    if (systemInstruction) {
+      body.system_instruction = { parts: [{ text: systemInstruction }] };
+    }
+    if (enableSearchTool) {
+      body.tools = [{ google_search: {} }];
+    }
+    return body;
+  };
+
+  let webSearchUsed = Boolean(useWebSearch);
+  let res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(buildPayload(webSearchUsed))
+  });
+
+  // Graceful fallback if API/model returns 400 when google_search tool is sent (e.g. unsupported combo)
+  if (!res.ok && res.status === 400 && webSearchUsed) {
+    webSearchUsed = false;
+    res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(buildPayload(false))
+    });
+  }
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    const message = errorData?.error?.message || `API Error HTTP ${res.status}: ${res.statusText}`;
+    throw new Error(message);
+  }
+
+  const data = await res.json();
+  const candidate = data?.candidates?.[0];
+  const partsOut = candidate?.content?.parts || [];
+  const text = partsOut.map((p) => p.text || '').join('').trim();
+
+  if (!text) {
+    throw new Error('ไม่ได้รับข้อความตอบกลับจาก Gemini API');
+  }
+
+  // Extract Grounding Web Citations safely & deduplicate by URI
+  const rawChunks = candidate?.groundingMetadata?.groundingChunks || [];
+  const seenUri = new Set();
+  const citations = [];
+  rawChunks.forEach((chunk) => {
+    const uri = chunk?.web?.uri;
+    const title = chunk?.web?.title || uri;
+    if (uri && !seenUri.has(uri)) {
+      seenUri.add(uri);
+      citations.push({ title, uri });
+    }
+  });
+
+  const searchQueries = candidate?.groundingMetadata?.webSearchQueries || [];
+
+  return {
+    text,
+    citations,
+    searchQueries,
+    webSearchUsed
+  };
+}
+
+/**
+ * AI Contract / TOR Reviewer producing structured Tracked Changes JSON
+ */
+export async function reviewContractWithAI({
+  documentText = '',
+  attachments = [],
+  docType = 'สัญญาจ้างก่อสร้าง / จัดซื้อจัดจ้าง'
+}) {
+  const { apiKey, model } = getGeminiConfig();
+  if (!apiKey) {
+    throw new Error('ยังไม่ได้กำหนด Google Gemini API Key กรุณากดปุ่ม "ตั้งค่า Gemini API Key"');
+  }
+
+  const activeModel = model || DEFAULT_GEMINI_MODEL;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${activeModel}:generateContent?key=${apiKey}`;
+
+  const promptText = `
+กรุณาตรวจสอบ "${docType}" ต่อไปนี้เทียบกับ พ.ร.บ. การจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. 2560, ระเบียบกระทรวงการคลังฯ พ.ศ. 2560, และระเบียบกระทรวงมหาดไทยที่เกี่ยวข้อง เพื่อระบุจุดเสี่ยง ข้อความที่ขัดระเบียบ หรือข้อความที่ทำให้ อปท. เสียเปรียบ
+
+เงื่อนไขสำคัญในการสร้าง Tracked Changes:
+1. "originalText" ต้องคัดลอกข้อความจริงจากต้นฉบับมาแบบตรงตัวอักษร (Exact substring) เพื่อนำไปแสดงขีดฆ่าสีแดงในเอกสารได้
+2. "suggestedText" ให้ระบุข้อความใหม่ที่แก้ไขให้ถูกต้องตามกฎหมายเพื่อทดแทนข้อความเดิม
+3. วิเคราะห์ประเด็นสำคัญ เช่น อัตราค่าปรับ (งานจ้างทั่วไป/พัสดุ 0.01-0.2% vs งานก่อสร้าง 0.1%), หลักประกันสัญญา (5%), ระยะเวลาตรวจรับงาน (ข้อ 175-178), การแบ่งงวดงาน/การรับประกันความชำรุดบกพร่อง (1-2 ปี), การกำหนดสเปกล็อกยี่ห้อ/ขัดมาตรา 9
+
+กรุณาตอบกลับเป็น JSON รูปแบบดังนี้เท่านั้น (ห้ามอธิบายนอก JSON):
+{
+  "overallRisk": "สูง",
+  "summary": "สรุปผลการตรวจสัญญาในภาพรวม 2-3 ประโยค",
+  "changes": [
+    {
+      "id": "CHG-1",
+      "clause": "ข้อที่/หัวข้อในสัญญา",
+      "severity": "สูงมาก",
+      "originalText": "ข้อความเดิมแบบตรงตัวจากต้นฉบับ",
+      "suggestedText": "ข้อความใหม่ที่แนะนำให้แก้ไข",
+      "reason": "เหตุผลและความเสี่ยงที่พบ",
+      "legalRef": "มาตรา/ข้อระเบียบอ้างอิง"
+    }
+  ]
+}
+
+${documentText ? `[เนื้อหาเอกสารที่ส่งตรวจ]\n${documentText}` : '[กรุณาวิเคราะห์จากไฟล์เอกสารที่แนบมา]'}
+`.trim();
+
+  const parts = [];
+  attachments.forEach((att) => {
+    if (att.kind === 'inline' && att.base64) {
+      parts.push({ inline_data: { mime_type: att.mimeType, data: att.base64 } });
+    } else if (att.kind === 'text' && att.text) {
+      parts.push({ text: `[ไฟล์แนบ: ${att.name}]\n${att.text}\n\n` });
+    }
+  });
+  parts.push({ text: promptText });
+
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts }],
+      system_instruction: { parts: [{ text: LEGAL_COPILOT_SYSTEM_PROMPT }] },
+      generationConfig: {
+        temperature: 0.15,
+        maxOutputTokens: 4096
+      }
+    })
+  });
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    const message = errorData?.error?.message || `API Error HTTP ${res.status}: ${res.statusText}`;
+    throw new Error(message);
+  }
+
+  const data = await res.json();
+  const rawText = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim();
+  const stripped = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
+  const jsonMatch = stripped.match(/\{[\s\S]*\}/);
+  if (!jsonMatch) {
+    throw new Error('ไม่สามารถแปลงผลวิเคราะห์สัญญาเป็นโครงสร้าง Tracked Changes ได้ กรุณาลองใหม่อีกครั้ง');
+  }
+
+  const parsed = JSON.parse(jsonMatch[0]);
+  const safeChanges = (Array.isArray(parsed.changes) ? parsed.changes : []).map((ch, idx) => ({
+    id: ch.id || `CHG-${idx + 1}`,
+    clause: ch.clause || `จุดตรวจที่ ${idx + 1}`,
+    severity: ch.severity || 'สูง',
+    originalText: ch.originalText || '',
+    suggestedText: ch.suggestedText || '',
+    reason: ch.reason || '',
+    legalRef: ch.legalRef || 'พ.ร.บ. จัดซื้อจัดจ้างฯ พ.ศ. 2560',
+    status: 'pending'
+  }));
+
+  return {
+    overallRisk: parsed.overallRisk || 'ปานกลาง',
+    summary: parsed.summary || 'ตรวจสอบรายละเอียดจุดเสี่ยงเรียบร้อยแล้ว',
+    changes: safeChanges
   };
 }
