@@ -408,15 +408,17 @@ export async function callLegalCopilotAI({
   };
 
   let webSearchUsed = Boolean(useWebSearch);
+  let webSearchFallback = false;
   let res = await fetch(makeEndpoint(activeModel), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(buildPayload(webSearchUsed))
   });
 
-  // Graceful fallback if API/model returns 400 when google_search tool is sent (e.g. unsupported combo)
-  if (!res.ok && res.status === 400 && webSearchUsed) {
+  // Graceful fallback if API/model returns 400, 403, or 429 when google_search tool is sent (Free Tier quota / tool restrictions)
+  if (!res.ok && (res.status === 400 || res.status === 403 || res.status === 429) && webSearchUsed) {
     webSearchUsed = false;
+    webSearchFallback = true;
     res = await fetch(makeEndpoint(activeModel), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -436,11 +438,17 @@ export async function callLegalCopilotAI({
         body: JSON.stringify(buildPayload(webSearchUsed))
       });
       if (!res.ok) {
-        const err2 = await res.json().catch(() => ({}));
-        throw new Error(err2?.error?.message || `API Error HTTP ${res.status}: ${res.statusText}`);
+        const err2Data = await res.json().catch(() => ({}));
+        const err2 = new Error(err2Data?.error?.message || `API Error HTTP ${res.status}: ${res.statusText}`);
+        if (res.status === 429) err2.isQuotaError = true;
+        throw err2;
       }
     } else {
-      throw new Error(message);
+      const err = new Error(message);
+      if (res.status === 429 || message.toLowerCase().includes('quota')) {
+        err.isQuotaError = true;
+      }
+      throw err;
     }
   }
 
@@ -472,7 +480,8 @@ export async function callLegalCopilotAI({
     text,
     citations,
     searchQueries,
-    webSearchUsed
+    webSearchUsed,
+    webSearchFallback
   };
 }
 

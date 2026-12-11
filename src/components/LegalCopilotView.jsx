@@ -209,6 +209,20 @@ function buildRuleBasedSampleContractReview(text) {
   };
 }
 
+function renderInlineBold(text = '') {
+  const parts = String(text).split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-bold">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
 export default function LegalCopilotView({
   selectedYear = '2570',
   orgProfile = {},
@@ -222,7 +236,7 @@ export default function LegalCopilotView({
   const [showGeminiConfig, setShowGeminiConfig] = useState(false);
   const [geminiReady, setGeminiReady] = useState(() => isGeminiConfigured());
   const [activeModelName, setActiveModelName] = useState(() => getGeminiConfig().model);
-  const [useWebSearch, setUseWebSearch] = useState(true);
+  const [useWebSearch, setUseWebSearch] = useState(false);
   const [toast, setToast] = useState('');
 
   useEffect(() => {
@@ -321,21 +335,37 @@ export default function LegalCopilotView({
           text: res.text,
           citations: res.citations || [],
           localRefs: matchedLocal,
-          webSearchUsed: res.webSearchUsed
+          webSearchUsed: res.webSearchUsed,
+          webSearchFallback: res.webSearchFallback
         }
       ]);
     } catch (err) {
-      setChatMessages((prev) => [
-        ...prev,
-        {
-          id: `ERR-${Date.now()}`,
-          role: 'assistant',
-          isError: true,
-          text: `⚠️ เกิดข้อผิดพลาดในการเชื่อมต่อ Gemini API: ${err.message}\n\nกรุณาตรวจสอบ API Key หรือกด "ตั้งค่า Gemini API Key" ด้านบน`,
-          citations: [],
-          localRefs: matchedLocal
-        }
-      ]);
+      const isQuota = Boolean(err.isQuotaError || String(err.message).toLowerCase().includes('quota'));
+      if (isQuota) {
+        const offline = findOfflineAnswer(question, knowledgeBase);
+        setChatMessages((prev) => [
+          ...prev,
+          {
+            id: `ERR-${Date.now()}`,
+            role: 'assistant',
+            text: `⚠️ **โควตาการใช้งาน Gemini API ในโปรเจกต์ Google Cloud ปัจจุบันเต็มชั่วคราว (429 Quota Exceeded)**\n*สาเหตุที่เป็นไปได้: หากสร้าง API Key ภายใต้โปรเจกต์เดียวกับระบบอื่น (เช่น JARVIS Trading) บอทเทรดอาจใช้โควตา Free Tier เต็มอยู่ แนะนำให้สร้าง API Key ใน Google AI Studio ด้วยบัญชี Gmail แยก (เช่น auditlocalapp@gmail.com) หรือรอประมาณ 1 นาที แล้วลองใหม่อีกครั้งครับ*\n\n---\n${offline.text}`,
+            citations: [],
+            localRefs: offline.matchedKb
+          }
+        ]);
+      } else {
+        setChatMessages((prev) => [
+          ...prev,
+          {
+            id: `ERR-${Date.now()}`,
+            role: 'assistant',
+            isError: true,
+            text: `⚠️ เกิดข้อผิดพลาดในการเชื่อมต่อ Gemini API: ${err.message}\n\nกรุณาตรวจสอบ API Key หรือกด "ตั้งค่า Gemini API Key" ด้านบน`,
+            citations: [],
+            localRefs: matchedLocal
+          }
+        ]);
+      }
     } finally {
       setIsChatLoading(false);
       setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
@@ -787,7 +817,13 @@ export default function LegalCopilotView({
                         : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 rounded-bl-sm'
                     }`}
                   >
-                    <div className="whitespace-pre-line">{msg.text}</div>
+                    <div className="whitespace-pre-line">{renderInlineBold(msg.text)}</div>
+
+                    {msg.webSearchFallback && (
+                      <div className="text-[11px] px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border border-amber-200/80 dark:border-amber-800/60">
+                        หมายเหตุ: คีย์ Free Tier เกินโควตาค้นเว็บสด ระบบตอบด้วย AI + คลังระเบียบภายในแทนอัตโนมัติ
+                      </div>
+                    )}
 
                     {/* Citations from Google Search Grounding */}
                     {Array.isArray(msg.citations) && msg.citations.length > 0 && (
@@ -1012,7 +1048,7 @@ export default function LegalCopilotView({
                           : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100'
                       }`}
                     >
-                      <div className="whitespace-pre-line">{m.text}</div>
+                      <div className="whitespace-pre-line">{renderInlineBold(m.text)}</div>
                       {Array.isArray(m.citations) && m.citations.length > 0 && (
                         <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-1.5">
                           {m.citations.map((cit, i) => (
