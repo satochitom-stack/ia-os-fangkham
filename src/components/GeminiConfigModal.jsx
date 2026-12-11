@@ -59,13 +59,17 @@ export default function GeminiConfigModal({ isOpen, onClose }) {
       let activeModel = model;
       let res = await testGeminiConnection(apiKey.trim(), activeModel);
 
-      // If rejected, fallback cleanly to DEFAULT_GEMINI_MODEL (gemini-2.5-flash)
-      if (!res.success && activeModel !== DEFAULT_GEMINI_MODEL) {
-        activeModel = DEFAULT_GEMINI_MODEL;
-        setModel(DEFAULT_GEMINI_MODEL);
-        res = await testGeminiConnection(apiKey.trim(), DEFAULT_GEMINI_MODEL);
-        if (res.success) {
-          res.message = '✓ ปรับเปลี่ยนเป็น Gemini 2.5 Flash (รุ่นมาตรฐานแนะนำ) และเชื่อมต่อสำเร็จเรียบร้อยแล้ว!';
+      // If rejected as unavailable/deprecated, extract recommended model or fallback cleanly to DEFAULT_GEMINI_MODEL (gemini-3.5-flash-lite)
+      if (!res.success && res.message) {
+        const suggestedMatch = res.message.match(/use\s+models\/([a-z0-9.-]+)/i);
+        const fallbackModel = suggestedMatch?.[1] || DEFAULT_GEMINI_MODEL;
+        if (fallbackModel !== activeModel) {
+          activeModel = fallbackModel;
+          setModel(fallbackModel);
+          res = await testGeminiConnection(apiKey.trim(), fallbackModel);
+          if (res.success) {
+            res.message = `✓ ปรับเปลี่ยนเป็น ${fallbackModel} (ตามที่ Google แนะนำ) และเชื่อมต่อสำเร็จเรียบร้อยแล้ว!`;
+          }
         }
       }
 
@@ -158,7 +162,7 @@ export default function GeminiConfigModal({ isOpen, onClose }) {
                 type={showKey ? 'text' : 'password'}
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
-                placeholder="วางรหัส AIzaSy..."
+                placeholder="วางรหัส API Key (เช่น AQ.Ab8... หรือ AIzaSy...)"
                 className="w-full pr-10 pl-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono text-xs focus:ring-2 focus:ring-purple-500 focus:outline-hidden"
               />
               <button
@@ -255,7 +259,7 @@ export default function GeminiConfigModal({ isOpen, onClose }) {
                       className="mt-2 text-xs font-bold px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
                     >
                       <Sparkles className="w-3.5 h-3.5 text-rose-200" />
-                      เปลี่ยนเป็น Gemini 2.5 Flash และทดสอบใหม่ทันที
+                      เปลี่ยนเป็น Gemini 3.5 Flash Lite และทดสอบใหม่ทันที
                     </button>
                   )}
                 </div>

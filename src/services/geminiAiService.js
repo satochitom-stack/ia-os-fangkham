@@ -8,14 +8,14 @@ import { getSmartProblemSolution } from '../data/standardRiskLibrary';
 
 const STORAGE_KEY = 'ia_gemini_config';
 
-// Default model recommendation (Gemini 2.5 Flash is Google's live standard model supporting multimodal + Google Search grounding)
-export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+// Default model recommendation (Google recommends gemini-3.5-flash-lite for new API keys)
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 export const AVAILABLE_GEMINI_MODELS = [
-  { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash (แนะนำหลัก - อ่าน PDF/รูป + ค้นเว็บสด)', desc: 'โมเดลมาตรฐานของ Google ที่รองรับไฟล์ PDF รูปภาพ และค้นหาข้อมูลราชการสดผ่าน Google Search' },
-  { id: 'gemini-2.5-flash-lite', name: 'Gemini 2.5 Flash Lite (เร็ว ประหยัด)', desc: 'โมเดลตอบสนองเร็วพิเศษ เหมาะสำหรับงานถาม-ตอบที่มีความถี่สูง' },
+  { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash Lite (แนะนำล่าสุดจาก Google - รองรับคีย์ใหม่ 100%)', desc: 'โมเดลมาตรฐานล่าสุดที่ Google แนะนำสำหรับคีย์ใหม่ รองรับอ่าน PDF รูปภาพ และค้นเว็บราชการสด' },
+  { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash (รุ่น Flash มาตรฐาน)', desc: 'โมเดลตระกูล 3.8 สำหรับงานวิเคราะห์เอกสารและบริบทขนาดยาว' },
   { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro (วิเคราะห์กฎหมาย/สัญญาเชิงลึก)', desc: 'รุ่นความละเอียดสูงสำหรับงานตีความมาตรา กฎหมาย และตรวจสัญญาซับซ้อน' },
-  { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash (รุ่นเสถียร)', desc: 'โมเดลเสถียรรุ่นก่อนหน้า รองรับงานทั่วไปและเอกสาร' }
+  { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash (สำหรับบัญชีเดิม)', desc: 'รุ่นก่อนหน้า (คีย์ใหม่บางบัญชี Google อาจจำกัดให้ใช้รุ่น 3.5 Flash Lite แทน)' }
 ];
 
 /**
@@ -36,9 +36,9 @@ export function getGeminiConfig() {
     console.error('Failed to parse Gemini config from localStorage:', e);
   }
 
-  // Auto-migrate legacy or non-existent model IDs to live gemini-2.5-flash
-  const legacyInvalidModels = new Set(['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-1.5-flash']);
-  if (legacyInvalidModels.has(model)) {
+  // Auto-migrate deprecated legacy model IDs to DEFAULT_GEMINI_MODEL (gemini-3.5-flash-lite)
+  const deprecatedModels = new Set(['gemini-1.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash']);
+  if (deprecatedModels.has(model)) {
     model = DEFAULT_GEMINI_MODEL;
   }
 
@@ -98,18 +98,31 @@ export const LOCAL_GOV_SYSTEM_PROMPT = `
 `.trim();
 
 /**
+ * Extract recommended fallback model from Google API error message when a model is deprecated/unavailable
+ */
+function extractFallbackModel(errorMessage = '', currentModel = '') {
+  const match = String(errorMessage).match(/use\s+models\/([a-z0-9.-]+)/i);
+  if (match && match[1] && match[1] !== currentModel) {
+    return match[1];
+  }
+  const lower = String(errorMessage).toLowerCase();
+  if ((lower.includes('no longer available') || lower.includes('not found')) && currentModel !== DEFAULT_GEMINI_MODEL) {
+    return DEFAULT_GEMINI_MODEL;
+  }
+  return null;
+}
+
+/**
  * Call Google Generative Language API
  */
 export async function callGeminiApi({ prompt, systemInstruction = LOCAL_GOV_SYSTEM_PROMPT, modelOverride, apiKeyOverride }) {
   const { apiKey: savedKey, model: savedModel } = getGeminiConfig();
   const apiKey = apiKeyOverride || savedKey;
-  const model = modelOverride || savedModel || DEFAULT_GEMINI_MODEL;
+  let model = modelOverride || savedModel || DEFAULT_GEMINI_MODEL;
 
   if (!apiKey) {
     throw new Error('ยังไม่ได้กำหนด Google Gemini API Key');
   }
-
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
   const requestBody = {
     contents: [
@@ -134,18 +147,31 @@ export async function callGeminiApi({ prompt, systemInstruction = LOCAL_GOV_SYST
     };
   }
 
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify(requestBody)
-  });
+  const sendReq = (targetModel) =>
+    fetch(`https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:generateContent?key=${apiKey}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(requestBody)
+    });
+
+  let res = await sendReq(model);
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
     const message = errorData?.error?.message || `API Error HTTP ${res.status}: ${res.statusText}`;
-    throw new Error(message);
+    const fallback = !modelOverride ? extractFallbackModel(message, model) : null;
+    if (fallback) {
+      model = fallback;
+      res = await sendReq(model);
+      if (!res.ok) {
+        const err2 = await res.json().catch(() => ({}));
+        throw new Error(err2?.error?.message || `API Error HTTP ${res.status}: ${res.statusText}`);
+      }
+    } else {
+      throw new Error(message);
+    }
   }
 
   const data = await res.json();
@@ -327,8 +353,9 @@ export async function callLegalCopilotAI({
     throw new Error('ยังไม่ได้กำหนด Google Gemini API Key กรุณากดปุ่ม "ตั้งค่า Gemini API Key"');
   }
 
-  const activeModel = model || DEFAULT_GEMINI_MODEL;
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${activeModel}:generateContent?key=${apiKey}`;
+  let activeModel = model || DEFAULT_GEMINI_MODEL;
+  const makeEndpoint = (m) =>
+    `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${apiKey}`;
 
   // Convert messages to Gemini contents array
   const contents = [];
@@ -381,7 +408,7 @@ export async function callLegalCopilotAI({
   };
 
   let webSearchUsed = Boolean(useWebSearch);
-  let res = await fetch(endpoint, {
+  let res = await fetch(makeEndpoint(activeModel), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(buildPayload(webSearchUsed))
@@ -390,7 +417,7 @@ export async function callLegalCopilotAI({
   // Graceful fallback if API/model returns 400 when google_search tool is sent (e.g. unsupported combo)
   if (!res.ok && res.status === 400 && webSearchUsed) {
     webSearchUsed = false;
-    res = await fetch(endpoint, {
+    res = await fetch(makeEndpoint(activeModel), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(buildPayload(false))
@@ -400,7 +427,21 @@ export async function callLegalCopilotAI({
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
     const message = errorData?.error?.message || `API Error HTTP ${res.status}: ${res.statusText}`;
-    throw new Error(message);
+    const fallback = extractFallbackModel(message, activeModel);
+    if (fallback) {
+      activeModel = fallback;
+      res = await fetch(makeEndpoint(activeModel), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(buildPayload(webSearchUsed))
+      });
+      if (!res.ok) {
+        const err2 = await res.json().catch(() => ({}));
+        throw new Error(err2?.error?.message || `API Error HTTP ${res.status}: ${res.statusText}`);
+      }
+    } else {
+      throw new Error(message);
+    }
   }
 
   const data = await res.json();
@@ -448,8 +489,9 @@ export async function reviewContractWithAI({
     throw new Error('ยังไม่ได้กำหนด Google Gemini API Key กรุณากดปุ่ม "ตั้งค่า Gemini API Key"');
   }
 
-  const activeModel = model || DEFAULT_GEMINI_MODEL;
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${activeModel}:generateContent?key=${apiKey}`;
+  let activeModel = model || DEFAULT_GEMINI_MODEL;
+  const makeEndpoint = (m) =>
+    `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${apiKey}`;
 
   const promptText = `
 กรุณาตรวจสอบ "${docType}" ต่อไปนี้เทียบกับ พ.ร.บ. การจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. 2560, ระเบียบกระทรวงการคลังฯ พ.ศ. 2560, และระเบียบกระทรวงมหาดไทยที่เกี่ยวข้อง เพื่อระบุจุดเสี่ยง ข้อความที่ขัดระเบียบ หรือข้อความที่ทำให้ อปท. เสียเปรียบ
@@ -489,23 +531,39 @@ ${documentText ? `[เนื้อหาเอกสารที่ส่งต�
   });
   parts.push({ text: promptText });
 
-  const res = await fetch(endpoint, {
+  const payloadBody = JSON.stringify({
+    contents: [{ role: 'user', parts }],
+    system_instruction: { parts: [{ text: LEGAL_COPILOT_SYSTEM_PROMPT }] },
+    generationConfig: {
+      temperature: 0.15,
+      maxOutputTokens: 4096
+    }
+  });
+
+  let res = await fetch(makeEndpoint(activeModel), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts }],
-      system_instruction: { parts: [{ text: LEGAL_COPILOT_SYSTEM_PROMPT }] },
-      generationConfig: {
-        temperature: 0.15,
-        maxOutputTokens: 4096
-      }
-    })
+    body: payloadBody
   });
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
     const message = errorData?.error?.message || `API Error HTTP ${res.status}: ${res.statusText}`;
-    throw new Error(message);
+    const fallback = extractFallbackModel(message, activeModel);
+    if (fallback) {
+      activeModel = fallback;
+      res = await fetch(makeEndpoint(activeModel), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payloadBody
+      });
+      if (!res.ok) {
+        const err2 = await res.json().catch(() => ({}));
+        throw new Error(err2?.error?.message || `API Error HTTP ${res.status}: ${res.statusText}`);
+      }
+    } else {
+      throw new Error(message);
+    }
   }
 
   const data = await res.json();
