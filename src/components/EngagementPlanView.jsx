@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Sparkles,
   FileText,
+  Download,
   ShieldCheck,
   CheckCircle2,
   Calendar,
@@ -29,7 +30,9 @@ import {
   generateEngagementPlanWithAI
 } from '../data/engagementPlanTemplates';
 import ConfirmModal from './ConfirmModal';
+import SarabanMemoHeader from './SarabanMemoHeader';
 import { getDepartments } from '../utils/auth';
+import { exportSarabanMemoDocx, formatSarabanText, getSarabanOrgMeta } from '../utils/sarabanDocx';
 
 export default function EngagementPlanView({
   selectedYear = '2569',
@@ -970,48 +973,77 @@ export default function EngagementPlanView({
                   แบบร่างหนังสือแจ้งเข้าตรวจล่วงหน้า (Engagement Letter)
                 </h3>
               </div>
-              <button
-                onClick={handlePrint}
-                className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center space-x-1"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>พิมพ์หนังสือแจ้ง</span>
-              </button>
+              <div className="flex items-center space-x-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const meta = getSarabanOrgMeta(orgProfile);
+                    const todayThai = new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' });
+                    exportSarabanMemoDocx({
+                      filename: `หนังสือแจ้งเข้าตรวจ_${selectedPlan.id || 'ENG'}_ปี${selectedYear}.docx`,
+                      orgProfile,
+                      docNo: `${meta.docCode}/............`,
+                      docDate: todayThai,
+                      subject: selectedPlan.consultingMindset?.engagementLetterSubject || `ขอแจ้งกำหนดการเข้าปฏิบัติงานตรวจสอบภายใน กิจกรรม "${selectedPlan.activityName}"`,
+                      recipient: `ผู้อำนวยการ${selectedPlan.department}`,
+                      paragraphs: [
+                        `ด้วยหน่วยตรวจสอบภายใน ${meta.orgName} มีกำหนดการเข้าปฏิบัติงานตรวจสอบภายใน ประจำปีงบประมาณ พ.ศ. ${selectedYear} กิจกรรม "${selectedPlan.activityName}" ในระหว่างวันที่ ${selectedPlan.fieldworkPeriod || selectedPlan.period} ตามแผนปฏิบัติงานตรวจสอบที่ได้รับอนุมัติจาก${meta.approverPosition}แล้ว`,
+                        `การเข้าปฏิบัติงานตรวจสอบในครั้งนี้ เป็นไปตามแนวทาง ${selectedPlan.serviceSubtype} ตามหนังสือกรมบัญชีกลาง ด่วนที่สุด ที่ กค 0409.2/ว 614 โดยมีวัตถุประสงค์เพื่อร่วมสนับสนุน ให้คำปรึกษา และตรวจทานความถูกต้องของการปฏิบัติงานให้สอดคล้องกับกฎหมายและระเบียบที่เกี่ยวข้อง เพื่อป้องกันความเสี่ยงและข้อทักท้วงจากหน่วยงานกำกับภายนอก มิได้มีเจตนาเพื่อการจับผิดแต่อย่างใด`,
+                        `จึงเรียนมาเพื่อโปรดทราบ และขอความอนุเคราะห์แจ้งผู้รับผิดชอบจัดเตรียมเอกสารหลักฐานที่เกี่ยวข้องตามรายการแนบท้ายนี้ เพื่อความสะดวกและรวดเร็วในการปฏิบัติงานร่วมกันต่อไป`
+                      ],
+                      includeApprovalBlock: false,
+                      useThaiDigits: true
+                    });
+                  }}
+                  className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center space-x-1 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>ดาวน์โหลด Word (.docx)</span>
+                </button>
+                <button
+                  onClick={handlePrint}
+                  className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center space-x-1 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>พิมพ์หนังสือแจ้ง</span>
+                </button>
+              </div>
             </div>
 
-            {/* Letter Body Preview */}
-            <div className="p-6 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-xs space-y-3 font-serif leading-relaxed">
-              <div className="text-center font-bold text-sm">
-                บันทึกข้อความ
-              </div>
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div><strong>ส่วนราชการ:</strong> หน่วยตรวจสอบภายใน {orgProfile?.name || 'องค์การบริหารส่วนตำบลฝางคำ'}</div>
-                <div><strong>โทรศัพท์:</strong> 045-XXXXXX</div>
-                <div><strong>ที่:</strong> ฝค 01/2568</div>
-                <div><strong>วันที่:</strong> {new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
-              </div>
-              <div>
-                <strong>เรื่อง:</strong> {selectedPlan.consultingMindset?.engagementLetterSubject || `ขอแจ้งกำหนดการเข้าปฏิบัติงานตรวจสอบภายใน กิจกรรม "${selectedPlan.activityName}"`}
-              </div>
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-700">
-                <strong>เรียน:</strong> ผู้อำนวยการ{selectedPlan.department}
-              </div>
-              <p className="indent-8">
-                ด้วยหน่วยตรวจสอบภายใน {orgProfile?.name || 'องค์การบริหารส่วนตำบลฝางคำ'} มีกำหนดการเข้าปฏิบัติงานตรวจสอบภายใน ประจำปีงบประมาณ พ.ศ. {selectedYear} กิจกรรม "<strong>{selectedPlan.activityName}</strong>" ในระหว่างวันที่ <strong>{selectedPlan.fieldworkPeriod || selectedPlan.period}</strong> ตามแผนปฏิบัติงานตรวจสอบที่ได้รับอนุมัติจากนายกองค์การบริหารส่วนตำบลฝางคำแล้ว
-              </p>
-              <p className="indent-8">
-                การเข้าปฏิบัติงานตรวจสอบในครั้งนี้ เป็นไปตามแนวทาง <strong>{selectedPlan.serviceSubtype}</strong> ตามหนังสือกรมบัญชีกลาง ว 614 โดยมีวัตถุประสงค์เพื่อร่วมสนับสนุน ให้คำปรึกษา และตรวจทานความถูกต้องของการปฏิบัติงานให้สอดคล้องกับระเบียบกระทรวงมหาดไทยฉบับใหม่ เพื่อป้องกันความเสี่ยงและข้อทักท้วงจากหน่วยงานกำกับภายนอก มิได้มีเจตนาเพื่อการจับผิดแต่อย่างใด
-              </p>
-              <p className="indent-8">
-                จึงเรียนมาเพื่อโปรดทราบ และขอความอนุเคราะห์แจ้งผู้รับผิดชอบจัดเตรียมเอกสารหลักฐานที่เกี่ยวข้องตามรายการแนบท้ายนี้ เพื่อความสะดวกและรวดเร็วในการปฏิบัติงานร่วมกันต่อไป
-              </p>
-              <div className="pt-6 flex justify-end">
-                <div className="text-center space-y-1">
-                  <div>( {selectedPlan.auditorName || orgProfile?.auditorName || 'นายศุภมงคล ธรรมพิทักษ์'} )</div>
-                  <div className="text-[11px] text-slate-500">{selectedPlan.auditorPosition || orgProfile?.auditorPosition || 'นักวิชาการตรวจสอบภายในปฏิบัติการ'}</div>
+            {/* Letter Body Preview (Official Saraban) */}
+            {(() => {
+              const meta = getSarabanOrgMeta(orgProfile);
+              const fmt = (v) => formatSarabanText(v, true);
+              const todayThai = new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' });
+              return (
+                <div className="saraban-page p-6 sm:p-8 bg-white text-black rounded-xl border border-slate-300 text-xs sm:text-sm space-y-3 leading-relaxed">
+                  <SarabanMemoHeader
+                    orgProfile={orgProfile}
+                    docNo={`${meta.docCode}/............`}
+                    docDate={todayThai}
+                    subject={selectedPlan.consultingMindset?.engagementLetterSubject || `ขอแจ้งกำหนดการเข้าปฏิบัติงานตรวจสอบภายใน กิจกรรม "${selectedPlan.activityName}"`}
+                    recipient={`ผู้อำนวยการ${selectedPlan.department}`}
+                    useThaiDigits={true}
+                  />
+                  <p className="indent-10 text-justify pt-1">
+                    {fmt(`ด้วยหน่วยตรวจสอบภายใน ${meta.orgName} มีกำหนดการเข้าปฏิบัติงานตรวจสอบภายใน ประจำปีงบประมาณ พ.ศ. ${selectedYear} กิจกรรม "${selectedPlan.activityName}" ในระหว่างวันที่ ${selectedPlan.fieldworkPeriod || selectedPlan.period} ตามแผนปฏิบัติงานตรวจสอบที่ได้รับอนุมัติจาก${meta.approverPosition}แล้ว`)}
+                  </p>
+                  <p className="indent-10 text-justify">
+                    {fmt(`การเข้าปฏิบัติงานตรวจสอบในครั้งนี้ เป็นไปตามแนวทาง ${selectedPlan.serviceSubtype} ตามหนังสือกรมบัญชีกลาง ด่วนที่สุด ที่ กค 0409.2/ว 614 โดยมีวัตถุประสงค์เพื่อร่วมสนับสนุน ให้คำปรึกษา และตรวจทานความถูกต้องของการปฏิบัติงานให้สอดคล้องกับระเบียบและหนังสือสั่งการที่เกี่ยวข้อง เพื่อป้องกันความเสี่ยงและข้อทักท้วงจากหน่วยงานกำกับภายนอก มิได้มีเจตนาเพื่อการจับผิดแต่อย่างใด`)}
+                  </p>
+                  <p className="indent-10 text-justify">
+                    จึงเรียนมาเพื่อโปรดทราบ และขอความอนุเคราะห์แจ้งผู้รับผิดชอบจัดเตรียมเอกสารหลักฐานที่เกี่ยวข้องตามรายการแนบท้ายนี้ เพื่อความสะดวกและรวดเร็วในการปฏิบัติงานร่วมกันต่อไป
+                  </p>
+                  <div className="pt-6 flex justify-end">
+                    <div className="text-center w-64 space-y-1">
+                      <div className="pt-4">....................................................</div>
+                      <div>({fmt(selectedPlan.auditorName || meta.auditorName)})</div>
+                      <div className="text-xs text-slate-700">{fmt(selectedPlan.auditorPosition || meta.auditorPosition)}</div>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
+              );
+            })()}
           </div>
         </div>
       )}
@@ -1099,24 +1131,27 @@ export default function EngagementPlanView({
             </div>
           </div>
 
-          {/* Signature Block */}
+          {/* Signature Block (ตามระเบียบงานสารบรรณ: ไม่มีคำว่า "ลงชื่อ") */}
           <div className="grid grid-cols-3 gap-4 pt-12 text-center text-xs">
             <div className="space-y-1">
-              <div>ลงชื่อ....................................................ผู้จัดทำ</div>
+              <div className="font-semibold">ผู้จัดทำ</div>
+              <div className="pt-6">....................................................</div>
               <div className="font-bold">({selectedPlan.auditorName || orgProfile?.auditorName || 'นายศุภมงคล ธรรมพิทักษ์'})</div>
               <div>{selectedPlan.auditorPosition || orgProfile?.auditorPosition || 'นักวิชาการตรวจสอบภายในปฏิบัติการ'}</div>
               <div>วันที่ ....../....../......</div>
             </div>
 
             <div className="space-y-1">
-              <div>ลงชื่อ....................................................ผู้เห็นชอบ</div>
+              <div className="font-semibold">ผู้เห็นชอบ</div>
+              <div className="pt-6">....................................................</div>
               <div className="font-bold">({orgProfile?.palatName || '....................................................'})</div>
               <div>{orgProfile?.palatPosition || 'ปลัดองค์การบริหารส่วนตำบลฝางคำ'}</div>
               <div>วันที่ ....../....../......</div>
             </div>
 
             <div className="space-y-1">
-              <div>ลงชื่อ....................................................ผู้อนุมัติ</div>
+              <div className="font-semibold">ผู้อนุมัติ</div>
+              <div className="pt-6">....................................................</div>
               <div className="font-bold">({orgProfile?.approverName || '....................................................'})</div>
               <div>{orgProfile?.approverPosition || 'นายกองค์การบริหารส่วนตำบลฝางคำ'}</div>
               <div>วันที่ ....../....../......</div>

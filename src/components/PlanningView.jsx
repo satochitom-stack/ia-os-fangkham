@@ -29,7 +29,10 @@ import {
   BookOpen
 } from 'lucide-react';
 import ConfirmModal from './ConfirmModal';
+import SarabanMemoHeader from './SarabanMemoHeader';
 import { AUDIT_DIMENSIONS, generateEngagementPlanWithAI } from '../data/engagementPlanTemplates';
+import { FANGKHAM_2570_ANNUAL_PLANS } from '../data/fangkham2570PlanData';
+import { exportSarabanMemoDocx, formatSarabanText, getSarabanOrgMeta } from '../utils/sarabanDocx';
 
 export default function PlanningView({
   auditCharter,
@@ -438,9 +441,29 @@ export default function PlanningView({
         </div>
 
         {/* Global Tab Actions */}
-        <div className="flex items-center space-x-2">
+        <div className="flex flex-wrap items-center gap-2">
           {activeTab === 'annual' && (
             <>
+              {selectedYear === '2570' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const existingIds = new Set(annualPlans.map((p) => p.id));
+                    const missing = FANGKHAM_2570_ANNUAL_PLANS.filter((p) => !existingIds.has(p.id));
+                    if (missing.length === 0) {
+                      showToast('แผนการตรวจสอบปี 2570 ของ อบต.ฝางคำ ครบทั้ง 10 กิจกรรมแล้ว');
+                    } else {
+                      setAnnualPlans([...annualPlans, ...missing]);
+                      showToast(`เพิ่มแผนการตรวจสอบปี 2570 เข้าสู่ระบบ ${missing.length} กิจกรรมเรียบร้อยแล้ว`);
+                    }
+                  }}
+                  className="bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-800 text-xs font-bold px-3 py-2 rounded-xl flex items-center space-x-1.5 shadow-xs cursor-pointer transition-colors"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>โหลดแผนฯ ปี 2570 อบต.ฝางคำ (10 กิจกรรม)</span>
+                </button>
+              )}
+
               {eligibleHighRiskCandidates.length > 0 && (
                 <button
                   onClick={() => {
@@ -1303,6 +1326,47 @@ export default function PlanningView({
               </div>
               <div className="flex items-center space-x-2">
                 <button
+                  type="button"
+                  onClick={() => {
+                    const meta = getSarabanOrgMeta(orgProfile);
+                    exportSarabanMemoDocx({
+                      filename: `บันทึกข้อความ_ขออนุมัติแผนตรวจสอบ_ปี${selectedYear}.docx`,
+                      orgProfile,
+                      docNo: `${meta.docCode}/............`,
+                      docDate: `...... .......................... พ.ศ. ${selectedYear}`,
+                      subject: `ขออนุมัติแผนการปฏิบัติงานตรวจสอบ ประจำปีงบประมาณ พ.ศ. ${selectedYear}`,
+                      recipient: `${meta.approverPosition} (ผ่าน ${meta.palatPosition})`,
+                      enclosures: [`แผนการตรวจสอบประจำปี ประจำปีงบประมาณ พ.ศ. ${selectedYear}   จำนวน 1 ชุด`],
+                      paragraphs: [
+                        `ด้วยหน่วยตรวจสอบภายใน ${meta.orgName} ได้ดำเนินการจัดทำแผนการปฏิบัติงานตรวจสอบ ประจำปีงบประมาณ พ.ศ. ${selectedYear} เสร็จเรียบร้อยแล้ว โดยอาศัยอำนาจตามพระราชบัญญัติวินัยการเงินการคลังของรัฐ พ.ศ. 2561 มาตรา 79 ประกอบหลักเกณฑ์กระทรวงการคลังว่าด้วยมาตรฐานและหลักเกณฑ์ปฏิบัติการตรวจสอบภายในสำหรับหน่วยงานของรัฐ พ.ศ. 2561 และที่แก้ไขเพิ่มเติมถึง (ฉบับที่ 4) พ.ศ. 2566`,
+                        `ในการนี้ หน่วยตรวจสอบภายในได้ดำเนินการประเมินความเสี่ยงตามเกณฑ์มาตรฐานของกระทรวงการคลัง และจัดลำดับความสำคัญของกิจกรรมครอบคลุมทุกส่วนราชการ โดยบรรจุโครงการตรวจสอบในแผนปฏิบัติการประจำปีงบประมาณ พ.ศ. ${selectedYear} รวมทั้งสิ้น ${annualPlans.length} โครงการ วงเงินงบประมาณรวม ${totalBudget.toLocaleString()} บาท โดยมีรายละเอียดดังต่อไปนี้`,
+                        `จึงเรียนมาเพื่อโปรดพิจารณา\n   1. ให้ความเห็นชอบและอนุมัติแผนการปฏิบัติงานตรวจสอบ ประจำปีงบประมาณ พ.ศ. ${selectedYear}\n   2. แจ้งให้ทุกสำนัก/กอง/หน่วยรับตรวจ ทราบและอำนวยความสะดวกในการเข้าปฏิบัติงานตรวจสอบต่อไป`
+                      ],
+                      table:
+                        annualPlans.length > 0
+                          ? {
+                              headers: ['ลำดับ', 'โครงการ / กิจกรรมที่ตรวจสอบ', 'หน่วยรับตรวจ', 'ระดับความเสี่ยง', 'ระยะเวลา'],
+                              widths: [750, 3421, 1800, 1400, 1700],
+                              rows: annualPlans.map((p, idx) => [
+                                String(idx + 1),
+                                p.title || p.topic || '-',
+                                p.department || '-',
+                                p.riskLevel || '-',
+                                p.quarter || p.period || '-'
+                              ])
+                            }
+                          : null,
+                      includeApprovalBlock: true,
+                      useThaiDigits: true
+                    });
+                    showToast('📘 ดาวน์โหลดบันทึกข้อความขออนุมัติแผน (.docx ตราครุฑทางการ) เรียบร้อยแล้ว');
+                  }}
+                  className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-xs flex items-center space-x-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>ดาวน์โหลด Word (.docx)</span>
+                </button>
+                <button
                   onClick={() => window.print()}
                   className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-xs flex items-center space-x-1.5 cursor-pointer"
                 >
@@ -1318,118 +1382,108 @@ export default function PlanningView({
               </div>
             </div>
 
-            {/* Formal Government Memo Body */}
-            <div className="flex-1 overflow-y-auto p-8 sm:p-10 space-y-6 text-slate-800 dark:text-slate-200 text-xs sm:text-sm leading-relaxed bg-white dark:bg-slate-900">
-              <div className="border-b-2 border-slate-900 dark:border-slate-600 pb-4 text-center space-y-2">
-                <div className="text-2xl font-black tracking-tight text-slate-900 dark:text-slate-100">บันทึกข้อความ</div>
-                <div className="flex justify-between items-baseline text-xs font-bold text-slate-700 dark:text-slate-300 pt-2">
-                  <div className="text-left">
-                    <span>ส่วนราชการ: </span>
-                    <span className="font-normal">{orgProfile?.agencyName || 'หน่วยตรวจสอบภายใน'} {orgProfile?.name || 'อบต.ฝางคำ'} โทร. {orgProfile?.phone || '-'}</span>
-                  </div>
-                  <div className="text-right">
-                    <span>ที่: </span>
-                    <span className="font-normal font-mono">อบ 78408/.............</span>
-                  </div>
-                </div>
-                <div className="flex justify-between items-baseline text-xs font-bold text-slate-700 dark:text-slate-300">
-                  <div className="text-left">
-                    <span>วันที่: </span>
-                    <span className="font-normal">...... เดือน ...................... พ.ศ. {selectedYear}</span>
-                  </div>
-                  <div className="text-left">
-                    <span>เรื่อง: </span>
-                    <span className="font-bold">ขออนุมัติแผนการปฏิบัติงานตรวจสอบ ประจำปีงบประมาณ พ.ศ. {selectedYear}</span>
-                  </div>
-                </div>
-              </div>
+            {/* Formal Government Memo Body (Official Saraban) */}
+            {(() => {
+              const meta = getSarabanOrgMeta(orgProfile);
+              const fmt = (v) => formatSarabanText(v, true);
+              return (
+                <div className="saraban-page flex-1 overflow-y-auto p-8 sm:p-10 space-y-6 text-slate-800 dark:text-slate-200 text-xs sm:text-sm leading-relaxed bg-white dark:bg-slate-900">
+                  <SarabanMemoHeader
+                    orgProfile={orgProfile}
+                    docNo={`${meta.docCode}/............`}
+                    docDate={`...... .......................... พ.ศ. ${selectedYear}`}
+                    subject={`ขออนุมัติแผนการปฏิบัติงานตรวจสอบ ประจำปีงบประมาณ พ.ศ. ${selectedYear}`}
+                    recipient={`${meta.approverPosition} (ผ่าน ${meta.palatPosition})`}
+                    enclosures={[`แผนการตรวจสอบประจำปี ประจำปีงบประมาณ พ.ศ. ${selectedYear}   จำนวน ๑ ชุด`]}
+                    useThaiDigits={true}
+                  />
 
-              <div className="space-y-4">
-                <div>
-                  <strong>เรียน:</strong> นายก{orgProfile?.name || 'องค์การบริหารส่วนตำบลฝางคำ'} (ผ่าน ปลัด{orgProfile?.name || 'องค์การบริหารส่วนตำบลฝางคำ'})
-                </div>
+                  <div className="space-y-4">
+                    <div className="space-y-3 text-justify indent-10">
+                      <p>
+                        {fmt(`ด้วยหน่วยตรวจสอบภายใน ${meta.orgName} ได้ดำเนินการจัดทำแผนการปฏิบัติงานตรวจสอบ ประจำปีงบประมาณ พ.ศ. ${selectedYear} เสร็จเรียบร้อยแล้ว โดยอาศัยอำนาจตามพระราชบัญญัติวินัยการเงินการคลังของรัฐ พ.ศ. 2561 มาตรา 79 ประกอบหลักเกณฑ์กระทรวงการคลังว่าด้วยมาตรฐานและหลักเกณฑ์ปฏิบัติการตรวจสอบภายในสำหรับหน่วยงานของรัฐ พ.ศ. 2561 และที่แก้ไขเพิ่มเติมถึง (ฉบับที่ 4) พ.ศ. 2566`)}
+                      </p>
+                      <p>
+                        {fmt(`ในการนี้ หน่วยตรวจสอบภายในได้ดำเนินการประเมินความเสี่ยงตามเกณฑ์มาตรฐานของกระทรวงการคลัง และจัดลำดับความสำคัญของกิจกรรมครอบคลุมทุกส่วนราชการ โดยบรรจุโครงการตรวจสอบในแผนปฏิบัติการประจำปีงบประมาณ พ.ศ. ${selectedYear} รวมทั้งสิ้น `)}
+                        <strong>{fmt(`${annualPlans.length} โครงการ`)}</strong>{' '}
+                        {fmt('วงเงินงบประมาณรวม ')}{' '}
+                        <strong>{fmt(`${totalBudget.toLocaleString()} บาท`)}</strong>{' '}
+                        โดยมีรายละเอียดดังต่อไปนี้
+                      </p>
+                    </div>
 
-                <div className="space-y-3 text-justify indent-8">
-                  <p>
-                    ด้วยหน่วยตรวจสอบภายใน {orgProfile?.name || 'องค์การบริหารส่วนตำบลฝางคำ'} ได้ดำเนินการจัดทำแผนการปฏิบัติงานตรวจสอบ ประจำปีงบประมาณ พ.ศ. {selectedYear} เสร็จเรียบร้อยแล้ว โดยอาศัยอำนาจตามระเบียบกระทรวงมหาดไทย ว่าด้วยการตรวจสอบภายในขององค์กรปกครองส่วนท้องถิ่น พ.ศ. 2545 และที่แก้ไขเพิ่มเติม (ฉบับที่ 2) พ.ศ. 2558 ข้อ 18 ข้อ 19 และข้อ 20 ประกอบพระราชบัญญัติวินัยการเงินการคลังของรัฐ พ.ศ. 2561 มาตรา 79
-                  </p>
-                  <p>
-                    ในการนี้ หน่วยตรวจสอบภายในได้ดำเนินการประเมินความเสี่ยงตามเกณฑ์มาตรฐานของกระทรวงการคลัง และจัดลำดับความสำคัญของกิจกรรมครอบคลุมทุกส่วนราชการ โดยบรรจุโครงการตรวจสอบในแผนปฏิบัติการประจำปีงบประมาณ พ.ศ. {selectedYear} รวมทั้งสิ้น <strong>{annualPlans.length} โครงการ</strong> วงเงินงบประมาณรวม <strong>{totalBudget.toLocaleString()} บาท</strong> โดยมีรายละเอียดดังต่อไปนี้:
-                  </p>
-                </div>
+                    {/* Table Summary in Memo */}
+                    <div className="border border-slate-400 dark:border-slate-700 rounded-xl overflow-hidden my-3">
+                      <table className="w-full text-left text-[11px] sm:text-xs">
+                        <thead className="bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold border-b border-slate-400 dark:border-slate-700">
+                          <tr>
+                            <th className="p-2 text-center w-10">ลำดับ</th>
+                            <th className="p-2">โครงการ / กิจกรรมที่ตรวจสอบ</th>
+                            <th className="p-2">หน่วยรับตรวจ</th>
+                            <th className="p-2 text-center">ระดับความเสี่ยง</th>
+                            <th className="p-2">ระยะเวลาดำเนินการ</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                          {annualPlans.map((p, idx) => (
+                            <tr key={p.id}>
+                              <td className="p-2 text-center">{fmt(idx + 1)}</td>
+                              <td className="p-2 font-semibold">{fmt(p.title)}</td>
+                              <td className="p-2">{fmt(p.department)}</td>
+                              <td className="p-2 text-center">{fmt(p.riskLevel)}</td>
+                              <td className="p-2">{fmt(p.quarter)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
 
-                {/* Table Summary in Memo */}
-                <div className="border border-slate-300 dark:border-slate-700 rounded-xl overflow-hidden my-3">
-                  <table className="w-full text-left text-[11px]">
-                    <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold border-b border-slate-300 dark:border-slate-700">
-                      <tr>
-                        <th className="p-2 text-center w-10">ลำดับ</th>
-                        <th className="p-2">โครงการ / กิจกรรมที่ตรวจสอบ</th>
-                        <th className="p-2">หน่วยรับตรวจ</th>
-                        <th className="p-2 text-center">ระดับความเสี่ยง</th>
-                        <th className="p-2">ระยะเวลาดำเนินการ</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                      {annualPlans.map((p, idx) => (
-                        <tr key={p.id}>
-                          <td className="p-2 text-center">{idx + 1}</td>
-                          <td className="p-2 font-semibold">{p.title}</td>
-                          <td className="p-2">{p.department}</td>
-                          <td className="p-2 text-center">{p.riskLevel}</td>
-                          <td className="p-2">{p.quarter}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                    <div className="space-y-2 indent-10">
+                      <p>จึงเรียนมาเพื่อโปรดพิจารณา</p>
+                      <p className="indent-14">
+                        {fmt(`๑. ให้ความเห็นชอบและอนุมัติแผนการปฏิบัติงานตรวจสอบ ประจำปีงบประมาณ พ.ศ. ${selectedYear}`)}
+                      </p>
+                      <p className="indent-14">
+                        ๒. แจ้งให้ทุกสำนัก/กอง/หน่วยรับตรวจ ทราบและอำนวยความสะดวกในการเข้าปฏิบัติงานตรวจสอบต่อไป
+                      </p>
+                    </div>
 
-                <div className="space-y-2 indent-8">
-                  <p>
-                    จึงเรียนมาเพื่อโปรดพิจารณา
-                  </p>
-                  <p className="indent-12">
-                    1. ให้ความเห็นชอบและอนุมัติแผนการปฏิบัติงานตรวจสอบ ประจำปีงบประมาณ พ.ศ. {selectedYear}
-                  </p>
-                  <p className="indent-12">
-                    2. แจ้งให้ทุกสำนัก/กอง/หน่วยรับตรวจ ทราบและอำนวยความสะดวกในการเข้าปฏิบัติงานตรวจสอบต่อไป
-                  </p>
-                </div>
+                    {/* 3-Tier Sign-off (ไม่มีคำว่า "ลงชื่อ") */}
+                    <div className="pt-8 grid grid-cols-2 gap-8 text-center text-xs sm:text-sm">
+                      <div className="space-y-6">
+                        <div className="pt-4">........................................................</div>
+                        <div>
+                          <div className="font-bold">({fmt(meta.auditorName)})</div>
+                          <div className="text-slate-600 dark:text-slate-400">{fmt(meta.auditorPosition)}</div>
+                          <div className="text-[11px] text-slate-500">ผู้จัดทำแผน</div>
+                        </div>
+                      </div>
 
-                {/* 3-Tier Sign-off */}
-                <div className="pt-8 grid grid-cols-2 gap-8 text-center text-xs">
-                  <div className="space-y-6">
-                    <div>(ลงชื่อ)........................................................</div>
-                    <div>
-                      <div className="font-bold">({orgProfile?.auditorName || 'ผู้ตรวจสอบภายใน'})</div>
-                      <div className="text-slate-500">{orgProfile?.auditorPosition || 'นักวิชาการตรวจสอบภายในปฏิบัติการ'}</div>
-                      <div className="text-[11px] text-slate-400">ผู้จัดทำแผน</div>
+                      <div className="space-y-6">
+                        <div className="pt-4">........................................................</div>
+                        <div>
+                          <div className="font-bold">({fmt(meta.palatName)})</div>
+                          <div className="text-slate-600 dark:text-slate-400">{fmt(meta.palatPosition)}</div>
+                          <div className="text-[11px] text-slate-500">ผู้เห็นชอบ</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="pt-8 text-center text-xs sm:text-sm space-y-6">
+                      <div>
+                        <div className="font-bold mb-6">คำสั่ง / ข้อสั่งการ : [ &nbsp; ] อนุมัติแผน &nbsp;&nbsp; [ &nbsp; ] ไม่อนุมัติ</div>
+                        <div>........................................................</div>
+                      </div>
+                      <div>
+                        <div className="font-bold">({fmt(meta.approverName)})</div>
+                        <div className="text-slate-600 dark:text-slate-400">{fmt(meta.approverPosition)}</div>
+                        <div className="text-[11px] text-slate-500">ผู้อนุมัติแผน</div>
+                      </div>
                     </div>
                   </div>
-
-                  <div className="space-y-6">
-                    <div>(ลงชื่อ)........................................................</div>
-                    <div>
-                      <div className="font-bold">({orgProfile?.palatName || 'ปลัด อปท.'})</div>
-                      <div className="text-slate-500">{orgProfile?.palatPosition || 'ปลัดองค์การบริหารส่วนตำบลฝางคำ'}</div>
-                      <div className="text-[11px] text-slate-400">ผู้เห็นชอบ</div>
-                    </div>
-                  </div>
                 </div>
-
-                <div className="pt-8 text-center text-xs space-y-6">
-                  <div>
-                    <div className="font-bold mb-4">คำสั่ง / ข้อสั่งการ: [ / ] อนุมัติแผน [ ] ไม่อนุมัติ</div>
-                    <div>(ลงชื่อ)........................................................</div>
-                  </div>
-                  <div>
-                    <div className="font-bold">({orgProfile?.approverName || 'นายก อปท.'})</div>
-                    <div className="text-slate-500">{orgProfile?.approverPosition || 'นายกองค์การบริหารส่วนตำบลฝางคำ'}</div>
-                    <div className="text-[11px] text-slate-400">ผู้อนุมัติแผน</div>
-                  </div>
-                </div>
-              </div>
-            </div>
+              );
+            })()}
           </div>
         </div>
       )}

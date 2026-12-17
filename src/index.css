@@ -414,3 +414,34 @@ html.dark body {
 .animate-float-reward {
   animation: floatRewardAnim 2.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+/* Official Thai Saraban Print Layout (A4 Portrait, standard margins 2.5 / 2.0 / 2.0 / 3.0 cm) */
+@page saraban {
+  size: A4 portrait;
+  margin: 2.5cm 2.0cm 2.0cm 3.0cm;
+}
+
+.saraban-page {
+  font-family: 'TH SarabunPSK', 'TH Sarabun New', 'Sarabun', serif;
+}
+
+@media print {
+  .saraban-page {
+    page: saraban;
+    font-family: 'TH SarabunPSK', 'TH Sarabun New', 'Sarabun', serif !important;
+    font-size: 16pt !important;
+    line-height: 1.35 !important;
+    color: #000000 !important;
+    background: #ffffff !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+
+  .saraban-page * {
+    color: #000000 !important;
+  }
+}

@@ -44,6 +44,7 @@ import {
   initialAuditCharter,
   initialFiscalYears,
   initialAnnualPlans,
+  FANGKHAM_2570_ANNUAL_PLANS,
   initialWorkingPapers,
   initialWorkingPapers2570,
   initialRiskAssessments,
@@ -222,9 +223,15 @@ export default function App() {
           ...parsed,
           name: parsed.name && !parsed.name.includes('...') ? parsed.name : initialOrgProfile.name,
           district: parsed.district && !parsed.district.includes('กุดข้าวปุ้น') ? parsed.district : initialOrgProfile.district,
+          docCode: parsed.docCode?.trim() || initialOrgProfile.docCode,
           approverName: parsed.approverName || initialOrgProfile.approverName,
           palatName: parsed.palatName || initialOrgProfile.palatName,
-          auditorName: parsed.auditorName && !parsed.auditorName.includes('สุดารัตน์') ? parsed.auditorName : initialOrgProfile.auditorName,
+          auditorName:
+            parsed.auditorName &&
+            parsed.auditorName.trim() !== 'หน่วยตรวจสอบภายใน' &&
+            !parsed.auditorName.includes('สุดารัตน์')
+              ? parsed.auditorName
+              : initialOrgProfile.auditorName,
           auditorPosition: parsed.auditorPosition || initialOrgProfile.auditorPosition,
           fiscalYear: parsed.fiscalYear && (parsed.fiscalYear === '2569' || parsed.fiscalYear === '2570') ? parsed.fiscalYear : initialOrgProfile.fiscalYear
         };
@@ -242,6 +249,9 @@ export default function App() {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (!parsed['2569'] && parsed['2568']) parsed['2569'] = parsed['2568'];
+        if (!Array.isArray(parsed['2570']) || parsed['2570'].length === 0) {
+          parsed['2570'] = FANGKHAM_2570_ANNUAL_PLANS;
+        }
         return parsed;
       }
       const old = localStorage.getItem('ia_annual_plans');
@@ -249,24 +259,29 @@ export default function App() {
         const parsed = JSON.parse(old);
         if (Array.isArray(parsed)) {
           if (parsed.some((p) => p.title?.includes('ค่าเช่าบ้าน') || p.id === 'PLAN-68-01')) {
-            return { '2569': [] };
+            return { '2569': [], '2570': FANGKHAM_2570_ANNUAL_PLANS };
           }
-          return { '2569': parsed };
+          return { '2569': parsed, '2570': FANGKHAM_2570_ANNUAL_PLANS };
         }
       }
     } catch (e) {
       console.error(e);
     }
-    return { '2569': [] };
+    return { '2569': [], '2570': FANGKHAM_2570_ANNUAL_PLANS };
   });
 
   const [workingPapersByYear, setWorkingPapersByYear] = useState(() => {
+    const mergeMissingWps2570 = (existing = []) => {
+      const existingIds = new Set(existing.map((w) => w.id));
+      const missing = initialWorkingPapers2570.filter((w) => !existingIds.has(w.id));
+      return missing.length > 0 ? [...existing, ...missing] : existing;
+    };
     try {
       const saved = localStorage.getItem('ia_working_papers_by_year');
       if (saved) {
         const parsed = JSON.parse(saved);
         if (!parsed['2569'] && parsed['2568']) parsed['2569'] = parsed['2568'];
-        if (!parsed['2570'] || parsed['2570'].length === 0) parsed['2570'] = initialWorkingPapers2570;
+        parsed['2570'] = mergeMissingWps2570(Array.isArray(parsed['2570']) ? parsed['2570'] : []);
         return parsed;
       }
       const old = localStorage.getItem('ia_working_papers');

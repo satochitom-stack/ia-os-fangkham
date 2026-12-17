@@ -17,6 +17,8 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { exportAnnualAuditReportExcel } from '../services/reportExportService';
+import SarabanMemoHeader from './SarabanMemoHeader';
+import { exportSarabanMemoDocx, formatSarabanText, getSarabanOrgMeta } from '../utils/sarabanDocx';
 
 export default function AnnualAuditReportView({
   orgProfile = {},
@@ -37,14 +39,16 @@ export default function AnnualAuditReportView({
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  const orgName = orgProfile.name || 'องค์การบริหารส่วนตำบลฝางคำ';
-  const agencyName = orgProfile.agencyName || 'หน่วยตรวจสอบภายใน';
-  const auditorName = orgProfile.auditorName?.trim() || 'หน่วยตรวจสอบภายใน';
-  const auditorPosition = orgProfile.auditorPosition || 'นักวิชาการตรวจสอบภายในปฏิบัติการ';
-  const approverName = orgProfile.approverName?.trim() || 'นายกองค์การบริหารส่วนตำบลฝางคำ';
-  const approverPosition = orgProfile.approverPosition || 'นายกองค์การบริหารส่วนตำบลฝางคำ';
-  const palatName = orgProfile.palatName?.trim() || 'ปลัดองค์การบริหารส่วนตำบลฝางคำ';
-  const palatPosition = orgProfile.palatPosition || 'ปลัดองค์การบริหารส่วนตำบลฝางคำ';
+  const meta = getSarabanOrgMeta(orgProfile);
+  const orgName = meta.orgName;
+  const agencyName = meta.agencyName;
+  const auditorName = meta.auditorName;
+  const auditorPosition = meta.auditorPosition;
+  const approverName = meta.approverName;
+  const approverPosition = meta.approverPosition;
+  const palatName = meta.palatName;
+  const palatPosition = meta.palatPosition;
+  const fmt = (v) => formatSarabanText(v, true);
 
   // Statistics
   const totalPlans = annualPlans.length;
@@ -53,6 +57,40 @@ export default function AnnualAuditReportView({
   const closedCapa = capaFindings.filter((c) => c.status === 'verified_closed').length;
   const pendingCapa = totalCapa - closedCapa;
   const complianceRate = totalCapa > 0 ? Math.round((closedCapa / totalCapa) * 100) : 100;
+
+  // Handle Export to Word (.docx)
+  const handleExportWord = async () => {
+    try {
+      await exportSarabanMemoDocx({
+        filename: `รายงานผลการตรวจสอบภายในประจำปี_${selectedYear}.docx`,
+        orgProfile,
+        docNo: `${meta.docCode}/............`,
+        docDate: `...... .......................... พ.ศ. ${selectedYear}`,
+        subject: `รายงานผลการตรวจสอบภายในประจำปีงบประมาณ พ.ศ. ${selectedYear}`,
+        recipient: `${approverPosition} (ผ่าน ${palatPosition})`,
+        enclosures: [`รายงานผลการตรวจสอบภายใน ประจำปีงบประมาณ พ.ศ. ${selectedYear}   จำนวน 1 ชุด`],
+        paragraphs: [
+          `ตามที่ ${agencyName} ${orgName} ได้รับอนุมัติแผนการตรวจสอบประจำปีงบประมาณ พ.ศ. ${selectedYear} และได้เข้าปฏิบัติงานตรวจสอบภายในหน่วยรับตรวจในสังกัด ${orgName} ตามพระราชบัญญัติวินัยการเงินการคลังของรัฐ พ.ศ. 2561 และหลักเกณฑ์กระทรวงการคลังว่าด้วยมาตรฐานและหลักเกณฑ์ปฏิบัติการตรวจสอบภายในสำหรับหน่วยงานของรัฐ พ.ศ. 2561 และที่แก้ไขเพิ่มเติมถึง (ฉบับที่ 4) พ.ศ. 2566 เพื่อประเมินความมีประสิทธิภาพ ประสิทธิผล ความโปร่งใส และความคุ้มค่าของการบริหารจัดการ การเงิน การบัญชี การพัสดุ และการใช้ทรัพยากรของทางราชการ นั้น`,
+          `บัดนี้ การปฏิบัติงานตรวจสอบภายในประจำปีงบประมาณ พ.ศ. ${selectedYear} ได้เสร็จสิ้นสมบูรณ์แล้ว โดยดำเนินการตรวจสอบตามแผน ${totalPlans} กิจกรรม จัดทำกระดาษทำการ ${totalWp} เรื่อง และติดตามข้อทักท้วง (CAPA) ยุติแล้ว ${closedCapa} จาก ${totalCapa} เรื่อง (ร้อยละ ${complianceRate}) ${agencyName} จึงขอรายงานผลการตรวจสอบภายในฉบับสมบูรณ์ พร้อมข้อสังเกตและข้อเสนอแนะในการปรับปรุงระบบการควบคุมภายในและการบริหารความเสี่ยง รายละเอียดปรากฏตามรายงานแนบท้ายนี้`
+        ],
+        sections: [
+          {
+            heading: 'สรุปผลการตรวจสอบและข้อเสนอแนะเชิงกลยุทธ์',
+            items: [
+              `1. ขอบเขตการตรวจสอบ: ครอบคลุมการปฏิบัติงานในรอบปีงบประมาณ พ.ศ. ${selectedYear} ของสำนักปลัด กองคลัง กองช่าง กองการศึกษา ศาสนา และวัฒนธรรม กองสวัสดิการสังคม และศูนย์พัฒนาเด็กเล็กในสังกัด`,
+              '2. สนับสนุนการนำระบบดิจิทัล (IA-OS) มาใช้ในการเชื่อมโยงข้อมูลและติดตามการแก้ไขข้อทักท้วง (CAPA) ภายใน 60 วัน',
+              '3. กำชับการปฏิบัติตามระเบียบ กค. ว่าด้วยการจัดซื้อจัดจ้างฯ พ.ศ. 2560 (ฉบับที่ 3 พ.ศ. 2569) และระเบียบ มท. ว่าด้วยการรับเงินฯ พ.ศ. 2566 (ฉบับที่ 2 พ.ศ. 2569)'
+            ]
+          }
+        ],
+        includeApprovalBlock: true,
+        useThaiDigits: true
+      });
+      showToast('📘 ดาวน์โหลดรายงานผลการตรวจสอบประจำปี (.docx ตราครุฑทางการ) เรียบร้อยแล้ว');
+    } catch (err) {
+      showToast(`เกิดข้อผิดพลาดในการสร้างไฟล์ Word: ${err.message}`);
+    }
+  };
 
   // Handle Export to Excel
   const handleExportExcel = () => {
@@ -97,6 +135,15 @@ export default function AnnualAuditReportView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportWord}
+            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-xs flex items-center space-x-1.5 cursor-pointer transition-colors"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>ดาวน์โหลด Word (.docx)</span>
+          </button>
+
           <button
             type="button"
             onClick={handleExportExcel}
@@ -170,69 +217,30 @@ export default function AnnualAuditReportView({
       {/* =========================================================================
           PRINTABLE OFFICIAL REPORT CONTAINER
       ========================================================================= */}
-      <div className="printable-document bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-12 lg:p-16 border border-slate-200 dark:border-slate-800 shadow-md max-w-4xl mx-auto space-y-10 text-slate-800 dark:text-slate-200 leading-relaxed text-xs sm:text-sm">
+      <div className="printable-document saraban-page bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-12 lg:p-16 border border-slate-200 dark:border-slate-800 shadow-md max-w-4xl mx-auto space-y-10 text-slate-800 dark:text-slate-200 leading-relaxed text-xs sm:text-sm">
         
         {/* =======================================================================
             1. OFFICIAL MEMORANDUM COVER (บันทึกข้อความหนังสือนำส่งทางการ)
         ======================================================================= */}
         {showCoverMemo && (
           <div className="space-y-6 pb-8 border-b-2 border-slate-900 dark:border-slate-600">
-            {/* Garuda Emblem and Header */}
-            <div className="relative text-center pb-4">
-              {/* Garuda Emblem SVG */}
-              <div className="w-16 h-16 mx-auto mb-2 text-slate-900 dark:text-slate-100 flex items-center justify-center">
-                <svg viewBox="0 0 100 100" className="w-14 h-14 fill-current">
-                  <path d="M50 5 C55 15, 65 20, 75 18 C70 28, 62 32, 60 40 C68 38, 80 32, 90 28 C85 40, 75 48, 65 52 C72 58, 82 62, 92 65 C80 72, 68 70, 58 68 C56 78, 54 88, 50 95 C46 88, 44 78, 42 68 C32 70, 20 72, 8 65 C18 62, 28 58, 35 52 C25 48, 15 40, 10 28 C20 32, 32 38, 40 40 C38 32, 30 28, 25 18 C35 20, 45 15, 50 5 Z" />
-                </svg>
-              </div>
-              <h1 className="text-2xl font-black tracking-wider text-slate-900 dark:text-slate-100">
-                บันทึกข้อความ
-              </h1>
-            </div>
-
-            {/* Memorandum Header Fields */}
-            <div className="space-y-2 border-b border-slate-300 dark:border-slate-700 pb-4 text-xs font-semibold">
-              <div className="flex flex-col sm:flex-row justify-between gap-1">
-                <div>
-                  <span className="font-bold">ส่วนราชการ: </span>
-                  <span className="font-normal font-sans">{agencyName} {orgName}</span>
-                </div>
-                <div>
-                  <span className="font-bold">ที่: </span>
-                  <span className="font-normal font-mono">อบ 78408 / ......</span>
-                </div>
-              </div>
-
-              <div className="flex flex-col sm:flex-row justify-between gap-1">
-                <div>
-                  <span className="font-bold">วันที่: </span>
-                  <span className="font-normal font-sans">...... เดือน .......................... พ.ศ. {selectedYear}</span>
-                </div>
-                <div>
-                  <span className="font-bold">โทรศัพท์: </span>
-                  <span className="font-normal font-sans">045-842-xxx</span>
-                </div>
-              </div>
-
-              <div>
-                <span className="font-bold">เรื่อง: </span>
-                <span className="font-black text-sm">รายงานผลการตรวจสอบภายในประจำปีงบประมาณ พ.ศ. {selectedYear}</span>
-              </div>
-            </div>
-
-            {/* Salutation */}
-            <div className="pt-2">
-              <span className="font-bold text-sm">เรียน: </span>
-              <span>{approverPosition} (ผ่าน {palatPosition})</span>
-            </div>
+            <SarabanMemoHeader
+              orgProfile={orgProfile}
+              docNo={`${meta.docCode}/............`}
+              docDate={`...... .......................... พ.ศ. ${selectedYear}`}
+              subject={`รายงานผลการตรวจสอบภายในประจำปีงบประมาณ พ.ศ. ${selectedYear}`}
+              recipient={`${approverPosition} (ผ่าน ${palatPosition})`}
+              enclosures={[`รายงานผลการตรวจสอบภายใน ประจำปีงบประมาณ พ.ศ. ${selectedYear}   จำนวน ๑ ชุด`]}
+              useThaiDigits={true}
+            />
 
             {/* Memo Body */}
-            <div className="space-y-3 text-justify leading-relaxed indent-8">
+            <div className="space-y-3 text-justify leading-relaxed indent-10 pt-2">
               <p>
-                ตามที่ {agencyName} {orgName} ได้รับอนุมัติแผนการตรวจสอบประจำปีงบประมาณ พ.ศ. {selectedYear} และได้เข้าปฏิบัติงานตรวจสอบภายในหน่วยรับตรวจในสังกัด {orgName} ตามมาตรฐานการปฏิบัติงานวิชาชีพการตรวจสอบภายในภาครัฐ และระเบียบกระทรวงมหาดไทยว่าด้วยการตรวจสอบภายในขององค์กรปกครองส่วนท้องถิ่น พ.ศ. 2545 และที่แก้ไขเพิ่มเติม เพื่อประเมินความมีประสิทธิภาพ ประสิทธิผล ความโปร่งใส และความคุ้มค่าของการบริหารจัดการ การเงิน การบัญชี การพัสดุ และการใช้ทรัพยากรของทางราชการ นั้น
+                {fmt(`ตามที่ ${agencyName} ${orgName} ได้รับอนุมัติแผนการตรวจสอบประจำปีงบประมาณ พ.ศ. ${selectedYear} และได้เข้าปฏิบัติงานตรวจสอบภายในหน่วยรับตรวจในสังกัด ${orgName} ตามพระราชบัญญัติวินัยการเงินการคลังของรัฐ พ.ศ. 2561 และหลักเกณฑ์กระทรวงการคลังว่าด้วยมาตรฐานและหลักเกณฑ์ปฏิบัติการตรวจสอบภายในสำหรับหน่วยงานของรัฐ พ.ศ. 2561 และที่แก้ไขเพิ่มเติมถึง (ฉบับที่ 4) พ.ศ. 2566 เพื่อประเมินความมีประสิทธิภาพ ประสิทธิผล ความโปร่งใส และความคุ้มค่าของการบริหารจัดการ การเงิน การบัญชี การพัสดุ และการใช้ทรัพยากรของทางราชการ นั้น`)}
               </p>
               <p>
-                บัดนี้ การปฏิบัติงานตรวจสอบภายในประจำปีงบประมาณ พ.ศ. {selectedYear} ได้เสร็จสิ้นสมบูรณ์แล้ว {agencyName} จึงขอรายงานผลการตรวจสอบภายในฉบับสมบูรณ์ พร้อมข้อสังเกตและข้อเสนอแนะในการปรับปรุงระบบการควบคุมภายในและการบริหารความเสี่ยง รายละเอียดปรากฏตามรายงานแนบท้ายนี้
+                {fmt(`บัดนี้ การปฏิบัติงานตรวจสอบภายในประจำปีงบประมาณ พ.ศ. ${selectedYear} ได้เสร็จสิ้นสมบูรณ์แล้ว ${agencyName} จึงขอรายงานผลการตรวจสอบภายในฉบับสมบูรณ์ พร้อมข้อสังเกตและข้อเสนอแนะในการปรับปรุงระบบการควบคุมภายในและการบริหารความเสี่ยง รายละเอียดปรากฏตามรายงานแนบท้ายนี้`)}
               </p>
             </div>
           </div>

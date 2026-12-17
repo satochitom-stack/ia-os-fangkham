@@ -217,17 +217,31 @@ export default function ProfileSettingsModal({
                 </div>
               </div>
 
-              <div>
-                <label className="font-bold text-slate-700 dark:text-slate-300">
-                  ชื่อองค์กรปกครองส่วนท้องถิ่น (อปท.)
-                </label>
-                <input
-                  type="text"
-                  placeholder="เช่น องค์การบริหารส่วนตำบล... / เทศบาลตำบล..."
-                  value={profileForm.name}
-                  onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
-                  className="w-full mt-1 p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="font-bold text-slate-700 dark:text-slate-300">
+                    ชื่อองค์กรปกครองส่วนท้องถิ่น (อปท.)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="เช่น องค์การบริหารส่วนตำบล... / เทศบาลตำบล..."
+                    value={profileForm.name}
+                    onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
+                    className="w-full mt-1 p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300">
+                    รหัสเลขที่หนังสือราชการ (ส่วนหัวบันทึกข้อความ)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="เช่น อบ ๘๕๑๐๖"
+                    value={profileForm.docCode || ''}
+                    onChange={(e) => setProfileForm({ ...profileForm, docCode: e.target.value })}
+                    className="w-full mt-1 p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500 font-semibold"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">

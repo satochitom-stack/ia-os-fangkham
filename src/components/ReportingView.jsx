@@ -20,6 +20,7 @@ import {
   ArrowRight,
   BookOpen,
   FileText,
+  Download,
   BadgeAlert,
   Sparkles,
   ExternalLink,
@@ -30,7 +31,9 @@ import {
 import ConfirmModal from './ConfirmModal';
 import AnnualAuditReportView from './AnnualAuditReportView';
 import ReportExportHubModal from './ReportExportHubModal';
+import SarabanMemoHeader from './SarabanMemoHeader';
 import { initialCapaFindings } from '../data/initialData';
+import { exportSarabanMemoDocx, formatSarabanText, getSarabanOrgMeta } from '../utils/sarabanDocx';
 
 export default function ReportingView({
   orgProfile = {},
@@ -257,16 +260,93 @@ export default function ReportingView({
   }, [findingsList]);
 
   // Report view data
+  const meta = getSarabanOrgMeta(orgProfile);
+  const fmt = (v) => formatSarabanText(v, true);
   const currentWp = workingPapers.find((w) => w.id === selectedWpId) || workingPapers[0] || {};
   const relatedPlan = annualPlans.find((p) => p.id === currentWp.auditPlanId);
   const reportTitle = currentWp.topic || 'รายงานผลการตรวจสอบภายใน';
   const reportDept = currentWp.department || 'หน่วยรับตรวจ';
-  const auditorName = orgProfile.auditorName?.trim() || 'ผู้ตรวจสอบภายใน';
-  const auditorPosition = orgProfile.auditorPosition || 'นักวิชาการตรวจสอบภายใน';
-  const approverName = orgProfile.approverName?.trim() || 'นายกองค์กรปกครองส่วนท้องถิ่น';
-  const approverPosition = orgProfile.approverPosition || 'นายกองค์กรปกครองส่วนท้องถิ่น';
-  const palatName = orgProfile.palatName?.trim() || 'ปลัดองค์กรปกครองส่วนท้องถิ่น';
-  const palatPosition = orgProfile.palatPosition || 'ปลัดองค์กรปกครองส่วนท้องถิ่น';
+  const auditorName = meta.auditorName;
+  const auditorPosition = meta.auditorPosition;
+  const approverName = meta.approverName;
+  const approverPosition = meta.approverPosition;
+  const palatName = meta.palatName;
+  const palatPosition = meta.palatPosition;
+
+  const handleExportWpReportWord = async () => {
+    try {
+      await exportSarabanMemoDocx({
+        filename: `รายงานผลการตรวจสอบ_${currentWp.id || 'WP'}_ปี${selectedYear}.docx`,
+        orgProfile,
+        docNo: `${meta.docCode}/............`,
+        docDate: `...... .......................... พ.ศ. ${selectedYear}`,
+        subject: `รายงานผลการตรวจสอบภายใน ${reportTitle}`,
+        recipient: `${approverPosition} (ผ่าน ${palatPosition})`,
+        paragraphs: [
+          `ตามที่หน่วยตรวจสอบภายใน ${meta.orgName} ได้ดำเนินการเข้าปฏิบัติงานตรวจสอบ ${reportTitle} ของ ${reportDept} ตามแผนการตรวจสอบประจำปีงบประมาณ พ.ศ. ${selectedYear} บัดนี้ การปฏิบัติงานตรวจสอบได้เสร็จสิ้นแล้ว จึงขอรายงานผลการตรวจสอบดังต่อไปนี้`
+        ],
+        sections: [
+          {
+            heading: '1. วัตถุประสงค์และขอบเขตการตรวจสอบ',
+            items: [
+              relatedPlan?.objective || `เพื่อตรวจสอบความถูกต้อง ครบถ้วน และการปฏิบัติตามกฎหมาย ระเบียบ ข้อบังคับ และหนังสือสั่งการที่เกี่ยวข้องของ ${reportDept}`
+            ]
+          },
+          {
+            heading: '2. ข้อตรวจพบและข้อเสนอแนะ',
+            items: [
+              `2.1 สภาพการณ์ที่ตรวจพบ: ${currentWp?.finding?.condition || 'ไม่พบข้อบกพร่องที่มีนัยสำคัญ / อยู่ระหว่างการลงข้อมูลในกระดาษทำการ'}`,
+              `2.2 สาเหตุ: ${currentWp?.finding?.cause || '-'}`,
+              `2.3 ผลกระทบ: ${currentWp?.finding?.effect || '-'}`,
+              `2.4 ข้อเสนอแนะของผู้ตรวจสอบภายใน: ${currentWp?.finding?.recommendation || '-'}`
+            ]
+          }
+        ],
+        includeApprovalBlock: true,
+        useThaiDigits: true
+      });
+      showToast('📘 ดาวน์โหลดรายงานผลการตรวจสอบ (.docx ตราครุฑทางการ) เรียบร้อยแล้ว');
+    } catch (err) {
+      showToast(`เกิดข้อผิดพลาดในการสร้างไฟล์ Word: ${err.message}`);
+    }
+  };
+
+  const handleExportCapaMemoWord = async () => {
+    try {
+      await exportSarabanMemoDocx({
+        filename: `รายงานติดตามข้อทักท้วง_CAPA_ปี${selectedYear}.docx`,
+        orgProfile,
+        docNo: `${meta.docCode}/............`,
+        docDate: `...... .......................... พ.ศ. ${selectedYear}`,
+        subject: `รายงานผลการติดตามการปฏิบัติตามข้อทักท้วงและข้อสังเกต ประจำปีงบประมาณ พ.ศ. ${selectedYear}`,
+        recipient: `${approverPosition} (ผ่าน ${palatPosition})`,
+        paragraphs: [
+          `ตามที่ สำนักงานการตรวจเงินแผ่นดิน (สตง.) ผู้ตรวจราชการกรมส่งเสริมการปกครองท้องถิ่น และหน่วยตรวจสอบภายใน ได้มีข้อทักท้วงและข้อสังเกตเกี่ยวกับการปฏิบัติงานทางการเงิน การพัสดุ และการบริหารงานของส่วนราชการในสังกัด ${meta.orgName} นั้น`,
+          `หน่วยตรวจสอบภายใน ได้ดำเนินการติดตามผลการปรับปรุงแก้ไขข้อบกพร่องตามหลักเกณฑ์กระทรวงการคลังว่าด้วยมาตรฐานและหลักเกณฑ์ปฏิบัติการตรวจสอบภายในสำหรับหน่วยงานของรัฐ พ.ศ. 2561 และที่แก้ไขเพิ่มเติมถึง (ฉบับที่ 4) พ.ศ. 2566 ครบถ้วนตามกรอบระยะเวลา 60 วันแล้ว จึงขอสรุปผลการติดตามการปฏิบัติตามข้อทักท้วงและข้อสังเกต รวมทั้งสิ้น ${findingsList.length} เรื่อง โดยดำเนินการแล้วเสร็จและยุติข้อสังเกตได้ ${closedCount} เรื่อง อยู่ระหว่างดำเนินการ ${findingsList.length - closedCount} เรื่อง ดังมีรายละเอียดต่อไปนี้`,
+          `จึงเรียนมาเพื่อโปรดทราบและโปรดพิจารณาสั่งการ\n   1. เร่งรัดให้หน่วยงานที่ยังอยู่ระหว่างดำเนินการ ดำเนินการให้แล้วเสร็จตามกำหนดเวลา\n   2. ส่งรายงานผลการปฏิบัติตามข้อทักท้วงไปยังหน่วยงานกำกับดูแลและสำนักงานการตรวจเงินแผ่นดินภูมิภาคตามระเบียบต่อไป`
+        ],
+        table:
+          findingsList.length > 0
+            ? {
+                headers: ['ลำดับ', 'แหล่งที่มา', 'ประเด็นข้อทักท้วง / ข้อสังเกต', 'หน่วยงานรับผิดชอบ', 'สถานะ'],
+                widths: [750, 1800, 3221, 1800, 1500],
+                rows: findingsList.map((item, idx) => [
+                  String(idx + 1),
+                  item.sourceName?.split('(')[0] || item.source || '-',
+                  item.title || '-',
+                  item.department || '-',
+                  item.status === 'verified_closed' ? 'ยุติเรื่องแล้ว' : 'อยู่ระหว่างดำเนินการ'
+                ])
+              }
+            : null,
+        includeApprovalBlock: true,
+        useThaiDigits: true
+      });
+      showToast('📘 ดาวน์โหลดบันทึกข้อความติดตาม CAPA (.docx) เรียบร้อยแล้ว');
+    } catch (err) {
+      showToast(`เกิดข้อผิดพลาดในการสร้างไฟล์ Word: ${err.message}`);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -389,6 +469,17 @@ export default function ReportingView({
             </>
           )}
 
+          {activeTab === 'report' && (
+            <button
+              type="button"
+              onClick={handleExportWpReportWord}
+              className="no-print bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-xs flex items-center space-x-1.5 cursor-pointer transition-colors"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>ดาวน์โหลด Word (.docx)</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setShowExportHubModal(true)}
@@ -425,41 +516,19 @@ export default function ReportingView({
           TAB 1: AUDIT REPORT DOCUMENT (บันทึกข้อความรายงานผลการตรวจสอบ)
       ========================================================================= */}
       {activeTab === 'report' && (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl p-8 sm:p-12 border border-slate-200 dark:border-slate-800 shadow-sm max-w-4xl mx-auto space-y-6 text-slate-800 dark:text-slate-200 text-xs sm:text-sm leading-relaxed">
-          {/* Header */}
-          <div className="border-b-2 border-slate-900 dark:border-slate-700 pb-6 text-center space-y-2">
-            <div className="text-2xl font-black tracking-tight text-slate-900 dark:text-slate-100">บันทึกข้อความ</div>
-            <div className="flex justify-between items-baseline text-xs font-bold text-slate-700 dark:text-slate-300 pt-3">
-              <div className="text-left">
-                <span>ส่วนราชการ: </span>
-                <span className="font-normal">{orgProfile.agencyName || 'หน่วยตรวจสอบภายใน'} {orgProfile.name}</span>
-              </div>
-              <div className="text-right">
-                <span>ที่: </span>
-                <span className="font-normal font-mono">อบ 78408/.............</span>
-              </div>
-            </div>
-            <div className="flex justify-between items-baseline text-xs font-bold text-slate-700 dark:text-slate-300">
-              <div className="text-left">
-                <span>วันที่: </span>
-                <span className="font-normal">...... เดือน ...................... พ.ศ. {selectedYear}</span>
-              </div>
-              <div className="text-left">
-                <span>เรื่อง: </span>
-                <span className="font-bold">รายงานผลการตรวจสอบภายใน {reportTitle}</span>
-              </div>
-            </div>
-          </div>
+        <div className="saraban-page bg-white dark:bg-slate-900 rounded-2xl p-8 sm:p-12 border border-slate-200 dark:border-slate-800 shadow-sm max-w-4xl mx-auto space-y-6 text-slate-800 dark:text-slate-200 text-xs sm:text-sm leading-relaxed">
+          <SarabanMemoHeader
+            orgProfile={orgProfile}
+            docNo={`${meta.docCode}/............`}
+            docDate={`...... .......................... พ.ศ. ${selectedYear}`}
+            subject={`รายงานผลการตรวจสอบภายใน ${reportTitle}`}
+            recipient={`${approverPosition} (ผ่าน ${palatPosition})`}
+            useThaiDigits={true}
+          />
 
           <div className="space-y-4">
-            <div>
-              <strong>เรียน:</strong> {approverPosition} (ผ่าน {palatPosition})
-            </div>
-
-            <p className="indent-8 text-justify leading-relaxed">
-              ตามที่หน่วยตรวจสอบภายใน {orgProfile.name} ได้ดำเนินการเข้าปฏิบัติงานตรวจสอบ{' '}
-              <strong>{reportTitle}</strong> ของ <strong>{reportDept}</strong>{' '}
-              ตามแผนการตรวจสอบประจำปีงบประมาณ พ.ศ. {selectedYear} บัดนี้ การปฏิบัติงานตรวจสอบได้เสร็จสิ้นแล้ว จึงขอรายงานผลการตรวจสอบดังต่อไปนี้
+            <p className="indent-10 text-justify leading-relaxed">
+              {fmt(`ตามที่หน่วยตรวจสอบภายใน ${meta.orgName} ได้ดำเนินการเข้าปฏิบัติงานตรวจสอบ ${reportTitle} ของ ${reportDept} ตามแผนการตรวจสอบประจำปีงบประมาณ พ.ศ. ${selectedYear} บัดนี้ การปฏิบัติงานตรวจสอบได้เสร็จสิ้นแล้ว จึงขอรายงานผลการตรวจสอบดังต่อไปนี้`)}
             </p>
 
             <div className="space-y-2 pt-2">
@@ -499,23 +568,23 @@ export default function ReportingView({
               </div>
             </div>
 
-            {/* Official Signatures */}
-            <div className="pt-8 grid grid-cols-2 gap-8 text-center text-xs">
+            {/* Official Signatures (ตามระเบียบงานสารบรรณ: ไม่มีคำว่า "ลงชื่อ") */}
+            <div className="pt-8 grid grid-cols-2 gap-8 text-center text-xs sm:text-sm">
               <div className="space-y-8">
-                <div>(ลงชื่อ)........................................................</div>
+                <div className="pt-4">........................................................</div>
                 <div>
-                  <div className="font-bold">({auditorName})</div>
-                  <div className="text-slate-500">{auditorPosition}</div>
-                  <div className="text-[11px] text-slate-400">ผู้รายงาน</div>
+                  <div className="font-bold">({fmt(auditorName)})</div>
+                  <div className="text-slate-600 dark:text-slate-400">{fmt(auditorPosition)}</div>
+                  <div className="text-[11px] text-slate-500">ผู้รายงาน</div>
                 </div>
               </div>
 
               <div className="space-y-8">
-                <div>(ลงชื่อ)........................................................</div>
+                <div className="pt-4">........................................................</div>
                 <div>
-                  <div className="font-bold">({approverName})</div>
-                  <div className="text-slate-500">{approverPosition}</div>
-                  <div className="text-[11px] text-slate-400">ผู้อนุมัติ / สั่งการ</div>
+                  <div className="font-bold">({fmt(approverName)})</div>
+                  <div className="text-slate-600 dark:text-slate-400">{fmt(approverPosition)}</div>
+                  <div className="text-[11px] text-slate-500">ผู้อนุมัติ / สั่งการ</div>
                 </div>
               </div>
             </div>
@@ -1157,6 +1226,14 @@ export default function ReportingView({
               </div>
               <div className="flex items-center space-x-2">
                 <button
+                  type="button"
+                  onClick={handleExportCapaMemoWord}
+                  className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-xs flex items-center space-x-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>ดาวน์โหลด Word (.docx)</span>
+                </button>
+                <button
                   onClick={() => window.print()}
                   className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-xs flex items-center space-x-1.5 cursor-pointer"
                 >
@@ -1173,42 +1250,23 @@ export default function ReportingView({
             </div>
 
             {/* Official Follow-Up Memo Body */}
-            <div className="flex-1 overflow-y-auto p-8 sm:p-10 space-y-6 text-slate-800 dark:text-slate-200 text-xs sm:text-sm leading-relaxed bg-white dark:bg-slate-900">
-              <div className="border-b-2 border-slate-900 dark:border-slate-600 pb-4 text-center space-y-2">
-                <div className="text-2xl font-black tracking-tight text-slate-900 dark:text-slate-100">บันทึกข้อความ</div>
-                <div className="flex justify-between items-baseline text-xs font-bold text-slate-700 dark:text-slate-300 pt-2">
-                  <div className="text-left">
-                    <span>ส่วนราชการ: </span>
-                    <span className="font-normal">{orgProfile?.agencyName || 'หน่วยตรวจสอบภายใน'} {orgProfile?.name || 'อบต.ฝางคำ'}</span>
-                  </div>
-                  <div className="text-right">
-                    <span>ที่: </span>
-                    <span className="font-normal font-mono">อบ 78408/.............</span>
-                  </div>
-                </div>
-                <div className="flex justify-between items-baseline text-xs font-bold text-slate-700 dark:text-slate-300">
-                  <div className="text-left">
-                    <span>วันที่: </span>
-                    <span className="font-normal">...... เดือน ...................... พ.ศ. {selectedYear}</span>
-                  </div>
-                  <div className="text-left">
-                    <span>เรื่อง: </span>
-                    <span className="font-bold">รายงานผลการติดตามการปฏิบัติตามข้อทักท้วงและข้อสังเกต ประจำปีงบประมาณ พ.ศ. {selectedYear}</span>
-                  </div>
-                </div>
-              </div>
+            <div className="saraban-page flex-1 overflow-y-auto p-8 sm:p-10 space-y-6 text-slate-800 dark:text-slate-200 text-xs sm:text-sm leading-relaxed bg-white dark:bg-slate-900">
+              <SarabanMemoHeader
+                orgProfile={orgProfile}
+                docNo={`${meta.docCode}/............`}
+                docDate={`...... .......................... พ.ศ. ${selectedYear}`}
+                subject={`รายงานผลการติดตามการปฏิบัติตามข้อทักท้วงและข้อสังเกต ประจำปีงบประมาณ พ.ศ. ${selectedYear}`}
+                recipient={`${approverPosition} (ผ่าน ${palatPosition})`}
+                useThaiDigits={true}
+              />
 
               <div className="space-y-4">
-                <div>
-                  <strong>เรียน:</strong> นายก{orgProfile?.name || 'องค์การบริหารส่วนตำบลฝางคำ'} (ผ่าน ปลัด{orgProfile?.name || 'องค์การบริหารส่วนตำบลฝางคำ'})
-                </div>
-
-                <div className="space-y-3 text-justify indent-8">
+                <div className="space-y-3 text-justify indent-10">
                   <p>
-                    ตามที่ สำนักงานการตรวจเงินแผ่นดิน (สตง.) ผู้ตรวจราชการกรมส่งเสริมการปกครองท้องถิ่น และหน่วยตรวจสอบภายใน ได้มีข้อทักท้วงและข้อสังเกตเกี่ยวกับการปฏิบัติงานทางการเงิน การพัสดุ และการบริหารงานของส่วนราชการในสังกัด {orgProfile?.name || 'องค์การบริหารส่วนตำบลฝางคำ'} นั้น
+                    {fmt(`ตามที่ สำนักงานการตรวจเงินแผ่นดิน (สตง.) ผู้ตรวจราชการกรมส่งเสริมการปกครองท้องถิ่น และหน่วยตรวจสอบภายใน ได้มีข้อทักท้วงและข้อสังเกตเกี่ยวกับการปฏิบัติงานทางการเงิน การพัสดุ และการบริหารงานของส่วนราชการในสังกัด ${meta.orgName} นั้น`)}
                   </p>
                   <p>
-                    หน่วยตรวจสอบภายใน ได้ดำเนินการติดตามผลการปรับปรุงแก้ไขข้อบกพร่องตามระเบียบกระทรวงมหาดไทย ว่าด้วยการตรวจสอบภายในขององค์กรปกครองส่วนท้องถิ่น พ.ศ. 2545 ข้อ 25 และข้อ 26 ครบถ้วนตามกรอบระยะเวลา 60 วันแล้ว จึงขอสรุปผลการติดตามการปฏิบัติตามข้อทักท้วงและข้อสังเกต รวมทั้งสิ้น <strong>{findingsList.length} เรื่อง</strong> โดยดำเนินการแล้วเสร็จและยุติข้อสังเกตได้ <strong>{closedCount} เรื่อง</strong> อยู่ระหว่างดำเนินการ <strong>{findingsList.length - closedCount} เรื่อง</strong> ดังมีรายละเอียดต่อไปนี้:
+                    {fmt(`หน่วยตรวจสอบภายใน ได้ดำเนินการติดตามผลการปรับปรุงแก้ไขข้อบกพร่องตามหลักเกณฑ์กระทรวงการคลังว่าด้วยมาตรฐานและหลักเกณฑ์ปฏิบัติการตรวจสอบภายในสำหรับหน่วยงานของรัฐ พ.ศ. 2561 และที่แก้ไขเพิ่มเติมถึง (ฉบับที่ 4) พ.ศ. 2566 ครบถ้วนตามกรอบระยะเวลา 60 วันแล้ว จึงขอสรุปผลการติดตามการปฏิบัติตามข้อทักท้วงและข้อสังเกต รวมทั้งสิ้น ${findingsList.length} เรื่อง โดยดำเนินการแล้วเสร็จและยุติข้อสังเกตได้ ${closedCount} เรื่อง อยู่ระหว่างดำเนินการ ${findingsList.length - closedCount} เรื่อง ดังมีรายละเอียดต่อไปนี้`)}
                   </p>
                 </div>
 
@@ -1260,34 +1318,34 @@ export default function ReportingView({
                   </p>
                 </div>
 
-                {/* Signatures */}
-                <div className="pt-8 grid grid-cols-2 gap-8 text-center text-xs">
+                {/* Signatures (ไม่มีคำว่า "ลงชื่อ") */}
+                <div className="pt-8 grid grid-cols-2 gap-8 text-center text-xs sm:text-sm">
                   <div className="space-y-6">
-                    <div>(ลงชื่อ)........................................................</div>
+                    <div className="pt-4">........................................................</div>
                     <div>
-                      <div className="font-bold">({orgProfile?.auditorName || 'ผู้ตรวจสอบภายใน'})</div>
-                      <div className="text-slate-500">{orgProfile?.auditorPosition || 'นักวิชาการตรวจสอบภายในปฏิบัติการ'}</div>
+                      <div className="font-bold">({fmt(auditorName)})</div>
+                      <div className="text-slate-500">{fmt(auditorPosition)}</div>
                       <div className="text-[11px] text-slate-400">ผู้รายงาน</div>
                     </div>
                   </div>
 
                   <div className="space-y-6">
-                    <div>(ลงชื่อ)........................................................</div>
+                    <div className="pt-4">........................................................</div>
                     <div>
-                      <div className="font-bold">({orgProfile?.palatName || 'ปลัด อปท.'})</div>
-                      <div className="text-slate-500">{orgProfile?.palatPosition || 'ปลัดองค์การบริหารส่วนตำบลฝางคำ'}</div>
+                      <div className="font-bold">({fmt(palatName)})</div>
+                      <div className="text-slate-500">{fmt(palatPosition)}</div>
                       <div className="text-[11px] text-slate-400">ผู้ตรวจสอบและเสนอความเห็น</div>
                     </div>
                   </div>
                 </div>
 
-                <div className="pt-8 text-center text-xs space-y-6">
+                <div className="pt-8 text-center text-xs sm:text-sm space-y-6">
                   <div>
-                    <div className="font-bold mb-4">คำสั่ง / ข้อสั่งการนายก อปท.: ทราบ และให้ดำเนินการตามเสนอ</div>
-                    <div>(ลงชื่อ)........................................................</div>
+                    <div className="font-bold mb-6">คำสั่ง / ข้อสั่งการนายก อบต. : ทราบ และให้ดำเนินการตามเสนอ</div>
+                    <div>........................................................</div>
                   </div>
                   <div>
-                    <div className="font-bold">({orgProfile?.approverName || 'นายก อปท.'})</div>
+                    <div className="font-bold">({fmt(approverName)})</div>
                     <div className="text-slate-500">{orgProfile?.approverPosition || 'นายกองค์การบริหารส่วนตำบลฝางคำ'}</div>
                     <div className="text-[11px] text-slate-400">นายกองค์การบริหารส่วนตำบลฝางคำ</div>
                   </div>
